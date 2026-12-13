@@ -1,1 +1,108 @@
 @import "tailwindcss";
+
+@import "tabi-ui/tailwind.css";
+
+@theme {
+  --animate-toast-open: toast-open 200ms ease-out;
+  --animate-toast-close: toast-close var(--toast-exit-duration, 200ms) ease-in forwards;
+
+  @keyframes toast-open {
+    from { grid-template-rows: 0fr; }
+    to { grid-template-rows: 1fr; }
+  }
+
+  @keyframes toast-close {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+    }
+  }
+
+  --color-*: initial;
+  --color-button-backgroundalternate:#76c5ee;
+  --color-button-backgroundnormal:#fcfcfc;
+  --color-button-decorationfocus:#3daee9;
+  --color-button-decorationhover:#3daee9;
+  --color-button-foregroundactive:#3daee9;
+  --color-button-foregroundinactive:#707d8a;
+  --color-button-foregroundlink:#2d7faa;
+  --color-button-foregroundnegative:#da4453;
+  --color-button-foregroundneutral:#f67400;
+  --color-button-foregroundnormal:#232629;
+  --color-button-foregroundpositive:#27ae60;
+  --color-button-foregroundvisited:#9b59b6;
+  --color-complementary-backgroundalternate:#1b1e20;
+  --color-complementary-backgroundnormal:#2a2e32;
+  --color-complementary-decorationfocus:#3daee9;
+  --color-complementary-decorationhover:#3daee9;
+  --color-complementary-foregroundactive:#3daee9;
+  --color-complementary-foregroundinactive:#a1a9b1;
+  --color-complementary-foregroundlink:#3daee9;
+  --color-complementary-foregroundnegative:#da4453;
+  --color-complementary-foregroundneutral:#f67400;
+  --color-complementary-foregroundnormal:#fcfcfc;
+  --color-complementary-foregroundpositive:#27ae60;
+  --color-complementary-foregroundvisited:#9b59b6;
+  --color-header-backgroundalternate:#eff0f1;
+  --color-header-backgroundnormal:#dee0e2;
+  --color-header-decorationfocus:#3daee9;
+  --color-header-decorationhover:#3daee9;
+  --color-header-foregroundactive:#3daee9;
+  --color-header-foregroundinactive:#707d8a;
+  --color-header-foregroundlink:#2d7faa;
+  --color-header-foregroundnegative:#da4453;
+  --color-header-foregroundneutral:#f67400;
+  --color-header-foregroundnormal:#232629;
+  --color-header-foregroundpositive:#27ae60;
+  --color-header-foregroundvisited:#9b59b6;
+  --color-selection-backgroundalternate:#77c6ef;
+  --color-selection-backgroundnormal:#77c6ef;
+  --color-selection-decorationfocus:#3daee9;
+  --color-selection-decorationhover:#3daee9;
+  --color-selection-foregroundactive:#3daee9;
+  --color-selection-foregroundinactive:#000000;
+  --color-selection-foregroundlink:#2d7faa;
+  --color-selection-foregroundnegative:#b03745;
+  --color-selection-foregroundneutral:#c65c00;
+  --color-selection-foregroundnormal:#000000;
+  --color-selection-foregroundpositive:#176839;
+  --color-selection-foregroundvisited:#9b59b6;
+  --color-tooltip-backgroundalternate:#eff0f1;
+  --color-tooltip-backgroundnormal:#f7f7f7;
+  --color-tooltip-decorationfocus:#3daee9;
+  --color-tooltip-decorationhover:#3daee9;
+  --color-tooltip-foregroundactive:#3daee9;
+  --color-tooltip-foregroundinactive:#707d8a;
+  --color-tooltip-foregroundlink:#2d7faa;
+  --color-tooltip-foregroundnegative:#da4453;
+  --color-tooltip-foregroundneutral:#f67400;
+  --color-tooltip-foregroundnormal:#232629;
+  --color-tooltip-foregroundpositive:#27ae60;
+  --color-tooltip-foregroundvisited:#9b59b6;
+  --color-view-backgroundalternate:#f7f7f7;
+  --color-view-backgroundnormal:#ffffff;
+  --color-view-decorationfocus:#3daee9;
+  --color-view-decorationhover:#3daee9;
+  --color-view-foregroundactive:#3daee9;
+  --color-view-foregroundinactive:#707d8a;
+  --color-view-foregroundlink:#2d7faa;
+  --color-view-foregroundnegative:#da4453;
+  --color-view-foregroundneutral:#f67400;
+  --color-view-foregroundnormal:#232629;
+  --color-view-foregroundpositive:#27ae60;
+  --color-view-foregroundvisited:#9b59b6;
+  --color-window-backgroundalternate:#e3e5e7;
+  --color-window-backgroundnormal:#eff0f1;
+  --color-window-decorationfocus:#3daee9;
+  --color-window-decorationhover:#3daee9;
+  --color-window-foregroundactive:#3daee9;
+  --color-window-foregroundinactive:#707d8a;
+  --color-window-foregroundlink:#2d7faa;
+  --color-window-foregroundnegative:#da4453;
+  --color-window-foregroundneutral:#f67400;
+  --color-window-foregroundnormal:#232629;
+  --color-window-foregroundpositive:#27ae60;
+  --color-window-foregroundvisited:#9b59b6;
+}

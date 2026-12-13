@@ -1,6 +1,21 @@
 {
     "cSpell.words": [
+        "backgroundalternate",
+        "backgroundnormal",
+        "decorationfocus",
+        "decorationhover",
         "dioxus",
-        "stylesheet"
+        "falineth",
+        "foregroundactive",
+        "foregroundinactive",
+        "foregroundlink",
+        "foregroundnegative",
+        "foregroundneutral",
+        "foregroundnormal",
+        "foregroundpositive",
+        "foregroundvisited",
+        "onclick",
+        "stylesheet",
+        "tabi"
     ]
 }

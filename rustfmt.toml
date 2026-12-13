@@ -1,0 +1,4 @@
+imports_granularity = "Module"
+group_imports = "StdExternalCrate"
+reorder_impl_items = true
+#type_punctuation_density = "Compressed"
