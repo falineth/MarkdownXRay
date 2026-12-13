@@ -14,7 +14,11 @@
         "foregroundnormal",
         "foregroundpositive",
         "foregroundvisited",
+        "ilog",
         "onclick",
+        "oninput",
+        "onresize",
+        "onscroll",
         "stylesheet",
         "tabi"
     ]

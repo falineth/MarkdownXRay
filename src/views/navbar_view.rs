@@ -8,6 +8,7 @@ use crate::views::Route;
 #[component]
 pub fn NavbarView() -> Element {
     let nav = navigator();
+    use_context_provider(super::main_view::Workspace::mock);
 
     let handle_click_editor = use_callback(move |_| {
         nav.replace(Route::MainView {});
