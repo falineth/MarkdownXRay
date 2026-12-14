@@ -115,7 +115,7 @@
     overflow: hidden;
     font: 15px/26px ui-monospace, "DejaVu Sans Mono", monospace;
     font-variant-ligatures: none;
-    tab-size: 4;
+    tab-size: 2;
 }
 
 .editor-scroll {
@@ -126,6 +126,10 @@
 }
 
 .editor-lines {
+    /* Share the widest visible line's width, even when scrolled horizontally. */
+    display: grid;
+    width: max-content;
+    min-width: 100%;
     min-height: 100%;
     position: relative;
     cursor: text;
@@ -133,12 +137,13 @@
 }
 
 .editor-row {
-    position: absolute;
+    grid-area: 1 / 1;
+    align-self: start;
+    position: relative;
     display: grid;
     grid-template-columns: var(--gutter) 1fr;
     align-items: center;
-    width: max-content;
-    min-width: 100%;
+    background-color: var(--color-view-backgroundnormal);
     padding-right: 20px;
     white-space: pre;
 }
@@ -147,7 +152,7 @@
     position: sticky;
     left: 0;
     z-index: 1;
-    background: var(--color-view-backgroundnormal);
+    background-color: inherit;
     align-self: stretch;
     display: flex;
     justify-content: flex-end;
@@ -169,8 +174,14 @@
     user-select: text;
 }
 
-.editor-row:is(:hover, [data-active="true"], [data-hit]) .source { visibility: visible; }
-.editor-row:is(:hover, [data-active="true"], [data-hit]) .preview { visibility: hidden; }
+.editor-lines:not([data-editing]) .editor-row:hover,
+.editor-row:is([data-active="true"], [data-hit]) {
+    background-color: var(--color-window-backgroundalternate);
+}
+.editor-lines:not([data-editing]) .editor-row:hover .source,
+.editor-row:is([data-active="true"], [data-hit]) .source { visibility: visible; }
+.editor-lines:not([data-editing]) .editor-row:hover .preview,
+.editor-row:is([data-active="true"], [data-hit]) .preview { visibility: hidden; }
 .editor-row[data-active="true"] .line-number { color: var(--accent); }
 
 .editor-input {

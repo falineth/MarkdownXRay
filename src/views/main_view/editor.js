@@ -18,6 +18,19 @@ for (const name of ["input", "select", "focus", "blur", "keyup", "selectionchang
 }
 document.addEventListener("selectionchange", report);
 
+// Keep a stationary mouse from revealing rows during edits or keyboard navigation.
+function restoreHover() {
+    delete lines.dataset.editing;
+}
+function suppressHover() {
+    lines.dataset.editing = "true";
+    document.addEventListener("mousemove", restoreHover, { once: true });
+}
+input.addEventListener("input", suppressHover);
+const navigationKeys = new Set([
+    "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown",
+]);
+
 function select(anchor, head) {
     input.setSelectionRange(Math.min(anchor, head), Math.max(anchor, head),
         head < anchor ? "backward" : "forward");
@@ -98,27 +111,131 @@ lines.addEventListener("dblclick", e => {
     if (word) select(word.index, word.index + word.segment.length);
 });
 
-// Keep an indentation change in the native undo stack as one replacement.
-function indent(text, start, end, outdent) {
-    if (!outdent && start === end) return [start, end, "    ", start + 4, start + 4];
+function lineIndent(text, pos) {
+    const start = pos === 0 ? 0 : text.lastIndexOf("\n", pos - 1) + 1;
+    let first = start;
+    while (text[first] === " " || text[first] === "\t") first++;
+    return [start, first];
+}
+
+// Keep each edit in the native undo stack as one replacement.
+function replace(from, to, text, start, end) {
+    const direction = input.selectionDirection;
+    if (input.value.slice(from, to) === text) return;
+    input.setSelectionRange(from, to);
+    if (!document.execCommand(text ? "insertText" : "delete", false, text)) {
+        input.setRangeText(text, from, to, "end");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    input.setSelectionRange(start, end, direction);
+    report();
+}
+
+function selectedLines(text, start, end) {
     const from = start === 0 ? 0 : text.lastIndexOf("\n", start - 1) + 1;
     const stop = end > start && text[end - 1] === "\n" ? end - 1 : end;
     const next = text.indexOf("\n", stop);
     const to = next < 0 ? text.length : next;
-    const old = text.slice(from, to);
-    const change = line => outdent ? line.replace(/^(\t| {1,4})/, "") : "    " + line;
-    const replacement = old.split("\n").map(change).join("\n");
+    return [from, to, text.slice(from, to).split("\n")];
+}
+
+function quote(text, start, end) {
+    const [from, to, rows] = selectedLines(text, start, end);
+    // Match the editor's two-column tab stops. Blank rows don't lower the margin.
+    const width = (column, char) => char === "\t" ? 2 - column % 2 : 1;
+    let margin = Infinity;
+    for (const row of rows) {
+        let column = 0;
+        for (const char of row) {
+            if (char !== " " && char !== "\t") {
+                margin = Math.min(margin, column);
+                break;
+            }
+            column += width(column, char);
+        }
+    }
+    if (margin === Infinity) margin = 0;
+
+    let offset = from;
+    let newStart = start;
+    let newEnd = end;
+    const replacement = rows.map(row => {
+        let i = 0, column = 0;
+        while (column < margin && i < row.length) {
+            column += width(column, row[i++]);
+        }
+        // Pad short blank rows or split a tab that crosses the margin.
+        const splitTab = column > margin;
+        const prefix = splitTab ? " >  " : " ".repeat(margin - column) + "> ";
+        const at = splitTab ? i - 1 : i;
+        const delta = prefix.length - (i - at);
+        if (start >= offset + i) newStart += delta;
+        if (end >= offset + i) newEnd += delta;
+        offset += row.length + 1;
+        return row.slice(0, at) + prefix + row.slice(i);
+    }).join("\n");
+    return [from, to, replacement, newStart, newEnd];
+}
+
+function indent(text, start, end, outdent) {
+    const step = "  ";
+    if (!outdent && start === end) return [start, end, step, start + step.length, start + step.length];
+    const [from, to, rows] = selectedLines(text, start, end);
+    const change = line => outdent ? line.replace(/^(\t| {1,2})/, "") : step + line;
+    const replacement = rows.map(change).join("\n");
     const map = pos => {
-        if (pos > to) return pos + replacement.length - old.length;
+        if (pos > to) return pos + replacement.length - (to - from);
         const prefix = text.slice(from, pos);
         return from + prefix.split("\n").map(change).join("\n").length;
     };
     return [from, to, replacement, map(start), map(end)];
 }
 
+const surroundingPairs = new Map([
+    ["(", ")"], ["[", "]"], ["{", "}"], ["<", ">"],
+    ['"', '"'], ["'", "'"], ["`", "`"], ["|", "|"],
+    ["*", "*"], ["_", "_"], ["~", "~"], ["$", "$"], ["=", "="],
+]);
+
 input.addEventListener("keydown", e => {
-    if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.isComposing) return;
+    if (navigationKeys.has(e.key)) suppressHover();
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === ">" && input.selectionStart !== input.selectionEnd) {
+        e.preventDefault();
+        replace(...quote(input.value, input.selectionStart, input.selectionEnd));
+        return;
+    }
+    const close = surroundingPairs.get(e.key);
+    if (close && input.selectionStart !== input.selectionEnd) {
+        e.preventDefault();
+        const { value, selectionStart: from, selectionEnd: to } = input;
+        const wrapped = e.key + value.slice(from, to) + close;
+        // Keep the inner text selected so another keystroke can wrap it again.
+        replace(from, to, wrapped, from + e.key.length, to + e.key.length);
+        return;
+    }
     if (e.key === "Escape") { input.blur(); return; }
+    if (e.key === "Enter") {
+        const { value, selectionStart: from, selectionEnd: to } = input;
+        const [start, first] = lineIndent(value, from);
+        if (first === start) return;
+        e.preventDefault();
+        // When splitting inside the indent, the remaining whitespace moves with the text.
+        const prefix = value.slice(start, Math.min(from, first));
+        const caret = from + 1 + prefix.length + Math.max(0, first - to);
+        replace(from, to, "\n" + prefix, caret, caret);
+        return;
+    }
+    if (e.key === "Home") {
+        e.preventDefault();
+        const head = input.selectionDirection === "backward" ? input.selectionStart : input.selectionEnd;
+        const text = input.value;
+        const [start, first] = lineIndent(text, head);
+        const target = head === first || first === text.length || text[first] === "\n" ? start : first;
+        select(e.shiftKey ? anchorOffset() : target, target);
+        return;
+    }
     if (e.key === "PageUp" || e.key === "PageDown") {
         e.preventDefault();
         const caret = lines.querySelector(".editor-caret");
@@ -151,17 +268,7 @@ input.addEventListener("keydown", e => {
     }
     if (e.key !== "Tab") return;
     e.preventDefault();
-    const direction = input.selectionDirection;
-    const [from, to, text, start, end] = indent(input.value, input.selectionStart,
-        input.selectionEnd, e.shiftKey);
-    if (input.value.slice(from, to) === text) return;
-    input.setSelectionRange(from, to);
-    if (!document.execCommand(text ? "insertText" : "delete", false, text)) {
-        input.setRangeText(text, from, to, "end");
-        input.dispatchEvent(new Event("input", { bubbles: true }));
-    }
-    input.setSelectionRange(start, end, direction);
-    report();
+    replace(...indent(input.value, input.selectionStart, input.selectionEnd, e.shiftKey));
 });
 
 // Follow keyboard navigation even when the destination isn't mounted yet.
@@ -195,6 +302,7 @@ await new Promise(resolve => {
     const removal = new MutationObserver(() => {
         if (input.isConnected) return;
         document.removeEventListener("selectionchange", report);
+        document.removeEventListener("mousemove", restoreHover);
         layout.disconnect();
         removal.disconnect();
         resolve();
