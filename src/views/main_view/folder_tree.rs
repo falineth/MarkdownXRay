@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use dioxus::prelude::*;
 use tabi_ui::components::Icon;
-use tabi_ui::icons::{MdChevronRight, MdDescription, MdFolder, MdFolderOpen};
+use tabi_ui::icons::{MdChevronRight, MdDescription};
 
 use super::File;
 
@@ -11,7 +11,7 @@ pub(super) fn FolderTree(files: Rc<[File]>, mut active: Signal<usize>) -> Elemen
     // Mock files are grouped by their parent folder.
     let mut index = 0;
     rsx! {
-        aside { class: "file-tree", aria_label: "Files",
+        aside { id: "file-tree", class: "file-tree", aria_label: "Files",
             header { "Files" }
             nav {
                 for group in files.chunk_by(|a, b| a.folder == b.folder) {
@@ -37,8 +37,6 @@ pub(super) fn FolderTree(files: Rc<[File]>, mut active: Signal<usize>) -> Elemen
                                 details { open: true,
                                     summary {
                                         Icon { class: "arrow", icon: MdChevronRight }
-                                        Icon { class: "closed-folder", icon: MdFolder }
-                                        Icon { class: "open-folder", icon: MdFolderOpen }
                                         "{folder}"
                                     }
                                     {rows}
@@ -48,6 +46,18 @@ pub(super) fn FolderTree(files: Rc<[File]>, mut active: Signal<usize>) -> Elemen
                     }
                 }
             }
+        }
+        div {
+            class: "tree-divider",
+            role: "separator",
+            tabindex: "0",
+            aria_label: "Files",
+            aria_controls: "file-tree",
+            aria_orientation: "vertical",
+            title: "Drag or use arrow keys to resize. Double-click to reset.",
+            onmounted: move |_| {
+                document::eval(include_str!("tree_divider.js"));
+            },
         }
     }
 }

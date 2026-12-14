@@ -17,9 +17,12 @@
         "ilog",
         "onclick",
         "oninput",
+        "onmounted",
         "onresize",
         "onscroll",
         "stylesheet",
-        "tabi"
+        "tabi",
+        "tabindex",
+        "valuenow"
     ]
 }

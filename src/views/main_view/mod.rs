@@ -80,11 +80,11 @@ pub fn MainView() -> Element {
     let index = active();
     rsx! {
         main { class: "workspace",
+            FolderTree { files: files.clone(), active }
             // A keyed fragment remounts the uncontrolled input on file changes.
             for id in [index] {
                 TextEditor { key: "{id}", file: files[id] }
             }
-            FolderTree { files, active }
         }
     }
 }
