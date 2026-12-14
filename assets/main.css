@@ -176,12 +176,12 @@ details:not([open]) > summary .open-folder { display: none; }
 
 .misspelling { text-decoration: wavy underline var(--color-view-foregroundnegative); }
 .editor-row .preview { font: 16px/26px system-ui, sans-serif; }
-.preview .md-heading { font-size: 16px; font-weight: 700; line-height: 1.2; }
-.preview .level-1 { font-size: 36px; }
-.preview .level-2 { font-size: 30px; }
-.preview .level-3 { font-size: 24px; }
-.preview .level-4 { font-size: 20px; }
-.preview .level-5 { font-size: 18px; }
+.preview :is(h1, h2, h3, h4, h5, h6) { font-size: 16px; font-weight: 700; line-height: 1.2; }
+.preview h1 { font-size: 36px; }
+.preview h2 { font-size: 30px; }
+.preview h3 { font-size: 24px; }
+.preview h4 { font-size: 20px; }
+.preview h5 { font-size: 18px; }
 .preview .md-marker { color: var(--accent); padding-left: 8px; }
 .preview .md-quote { border-left: 4px solid var(--rule); padding-left: 16px; }
 .preview .md-indent { padding-left: 22px; }

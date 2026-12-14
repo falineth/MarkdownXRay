@@ -1,9 +1,6 @@
-mod blocks;
-mod span;
-
-use blocks::{read_next_block, MarkdownBlock};
 use dioxus::prelude::*;
-use span::{process_markdown_span, SpanPart};
+use tabi_ui::components::{HeadingBlock, MarkdownSpan};
+use tabi_ui::markdown::{parse_markdown, MarkdownBlock, ParsedBlock};
 
 // One preview per source row, including syntax-only rows inside a block.
 pub(super) enum Preview {
@@ -32,13 +29,10 @@ fn parse_nested(markdown: &str, depth: usize) -> Vec<Preview> {
             .map(|s| Preview::Text(s.into()))
             .collect();
     }
-    let mut lines: Vec<_> = markdown.split('\n').rev().map(String::from).collect();
-    let mut rows = Vec::with_capacity(lines.len());
+    let mut rows = Vec::new();
     let mut list_number = 0;
-    while let Some(line) = lines.pop() {
-        let before = lines.len();
-        let block = read_next_block(line, &mut lines).expect_err("each line emits a block");
-        let extra = before - lines.len();
+    for ParsedBlock { lines, block } in parse_markdown(markdown) {
+        let extra = lines.len() - 1;
         if matches!(block, MarkdownBlock::OrderedListItem(..)) {
             list_number += 1;
         } else {
@@ -128,17 +122,17 @@ impl Preview {
     pub fn render(&self) -> Element {
         match self {
             Self::Heading(n, text) => rsx! {
-                span { class: "md-heading level-{n}", {inline(text)} }
+                HeadingBlock { level: *n, text: text.clone() }
             },
-            Self::Text(text) => inline(text),
+            Self::Text(text) => rsx! { MarkdownSpan { text: text.clone() } },
             Self::Rule => rsx! { hr {} },
             Self::Marker => rsx! {},
             Self::Code(text) => rsx! { code { "{text}" } },
             Self::Item(marker, text) => rsx! {
                 span { class: "md-marker", "{marker} " }
-                {inline(text)}
+                MarkdownSpan { text: text.clone() }
             },
-            Self::Nested(class, row) => rsx! { span { class: "{class}", {row.render()} } },
+            Self::Nested(class, row) => rsx! { div { class: "{class}", {row.render()} } },
             Self::Table {
                 cells,
                 header,
@@ -146,28 +140,10 @@ impl Preview {
             } => rsx! {
                 span { class: if *header { "md-header" },
                     for (cell, width) in cells.iter().zip(widths.iter()) {
-                        span { class: "md-cell", width: "{width}ch", {inline(cell.trim())} }
+                        span { class: "md-cell", width: "{width}ch", MarkdownSpan { text: cell.trim().to_owned() } }
                     }
                 }
             },
-        }
-    }
-}
-
-fn inline(text: &str) -> Element {
-    render_parts(&process_markdown_span(text))
-}
-
-fn render_parts(parts: &[SpanPart]) -> Element {
-    rsx! {
-        for part in parts {
-            match part {
-                SpanPart::Text(text) => rsx! { "{text}" },
-                SpanPart::Italic(parts) => rsx! { em { {render_parts(parts)} } },
-                SpanPart::Bold(parts) => rsx! { strong { {render_parts(parts)} } },
-                SpanPart::BoldItalic(parts) => rsx! { strong { em { {render_parts(parts)} } } },
-                SpanPart::Code(text) => rsx! { code { "{text}" } },
-            }
         }
     }
 }
