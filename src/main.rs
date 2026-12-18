@@ -10,11 +10,20 @@ const FAVICON: Asset = asset!("/assets/favicon.ico");
 const MAIN_CSS: Asset = asset!("/assets/main.css");
 const TAILWIND_CSS: Asset = asset!("/assets/tailwind.css");
 
-#[cfg(feature = "desktop")]
+#[cfg(all(feature = "desktop", not(feature = "desktop-blitz")))]
 #[tokio::main(flavor = "multi_thread")]
 async fn main() {
     tokio::task::unconstrained(async move {
         dioxus::launch(App);
+    })
+    .await;
+}
+
+#[cfg(all(feature = "desktop", feature = "desktop-blitz"))]
+#[tokio::main(flavor = "multi_thread")]
+async fn main() {
+    tokio::task::unconstrained(async move {
+        dioxus_native::launch(App);
     })
     .await;
 }
