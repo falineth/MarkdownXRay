@@ -220,9 +220,9 @@
 .preview h3 { font-size: 24px; }
 .preview h4 { font-size: 20px; }
 .preview h5 { font-size: 18px; }
-.preview .md-marker { color: var(--accent); padding-left: 8px; }
+.preview .md-marker { color: var(--accent); width: 18px; }
 .preview .md-quote { border-left: 4px solid var(--rule); padding-left: 16px; }
-.preview .md-indent { padding-left: 22px; }
+.preview .md-indent { padding-left: 18px; }
 .preview code { background: var(--rule); padding: 1px 4px; border-radius: 3px; }
 .preview hr { margin-top: 13px; border-color: var(--rule); }
 .md-header { font-weight: bold; }
