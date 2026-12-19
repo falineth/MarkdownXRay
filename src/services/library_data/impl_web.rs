@@ -111,6 +111,18 @@ impl LibraryData for Library {
         tree.insert(path, folder)?;
         self.commit(tree)
     }
+
+    fn rename(&mut self, path: &str, destination: &str, folder: bool) -> Result<(), String> {
+        let mut tree = self.load()?;
+        tree.change_entry(path, folder, Some(destination), || Ok(()))?;
+        self.commit(tree)
+    }
+
+    fn delete(&mut self, path: &str, folder: bool) -> Result<(), String> {
+        let mut tree = self.load()?;
+        tree.change_entry(path, folder, None, || Ok(()))?;
+        self.commit(tree)
+    }
 }
 
 #[test]
@@ -129,4 +141,30 @@ fn virtual_folders_round_trip() {
     assert!(restored.folders["Drafts"].folders["Sea"]
         .folders
         .contains_key("Empty"));
+}
+
+#[test]
+fn editing_virtual_entries_preserves_contents_and_rejects_collisions() {
+    let mut tree = Directory::default();
+    tree.insert("Drafts/Tide.md", false).unwrap();
+    tree.insert("Drafts/Empty", true).unwrap();
+    tree.folders
+        .get_mut("Drafts")
+        .unwrap()
+        .files
+        .insert("Tide.md".into(), "🌊".into());
+    assert!(tree
+        .change_entry("Drafts/Empty", true, Some("Drafts/Tide.md"), || Ok(()))
+        .is_err());
+    tree.change_entry("Drafts", true, Some("Sea"), || Ok(()))
+        .unwrap();
+    tree.change_entry("Sea/Tide.md", false, Some("Sea/Wave.md"), || Ok(()))
+        .unwrap();
+    assert_eq!(tree.document("Sea/Wave.md").unwrap(), "🌊");
+    assert!(tree.folders["Sea"].folders.contains_key("Empty"));
+    tree.change_entry("Sea/Wave.md", false, None, || Ok(()))
+        .unwrap();
+    assert!(tree.document("Sea/Wave.md").is_none());
+    tree.change_entry("Sea", true, None, || Ok(())).unwrap();
+    assert!(tree.folders.is_empty());
 }

@@ -31,7 +31,7 @@ pub(super) fn use_workspace() {
         #[cfg(feature = "web")]
         let library = Library::open();
         #[cfg(feature = "desktop")]
-        let library = Library::open("/home/ben/Documents/Notes/".into());
+        let library = Library::open("/home/ben/Documents/Test/".into());
         workspace.report(workspace.open(library));
     });
 }
@@ -137,6 +137,56 @@ impl Workspace {
         Ok(())
     }
 
+    fn rename(mut self, path: &str, destination: &str, folder: bool) -> Result<(), String> {
+        if path == destination {
+            return Ok(());
+        }
+        let mut tabs = self.tabs.write();
+        if tabs.iter().any(|tab| tab.under(destination, folder)) {
+            return Err("Close the tab at the destination first.".into());
+        }
+        self.library
+            .write()
+            .as_mut()
+            .ok_or("No library")?
+            .rename(path, destination, folder)?;
+        for tab in tabs.iter_mut().filter(|tab| tab.under(path, folder)) {
+            let active = self.active.peek().as_ref() == Some(&tab.path);
+            tab.path.replace_range(..path.len(), destination);
+            if active {
+                self.active.set(Some(tab.path.clone()));
+            }
+        }
+        Ok(())
+    }
+
+    fn delete(mut self, path: &str, folder: bool) -> Result<(), String> {
+        let mut affected = Vec::new();
+        for tab in self
+            .tabs
+            .peek()
+            .iter()
+            .filter(|tab| tab.under(path, folder))
+        {
+            if tab.dirty {
+                return Err(format!(
+                    "Save or discard changes to “{}” before deleting.",
+                    tab.path
+                ));
+            }
+            affected.push(tab.id);
+        }
+        self.library
+            .write()
+            .as_mut()
+            .ok_or("No library")?
+            .delete(path, folder)?;
+        for id in affected {
+            self.close(id);
+        }
+        Ok(())
+    }
+
     fn refresh(mut self) -> Result<(), String> {
         self.library
             .write()
@@ -190,6 +240,16 @@ fn normalize(text: &str) -> String {
 }
 
 impl Tab {
+    fn under(&self, path: &str, folder: bool) -> bool {
+        if folder {
+            self.path
+                .strip_prefix(path)
+                .is_some_and(|rest| rest.starts_with('/'))
+        } else {
+            self.path == path
+        }
+    }
+
     fn edit(&mut self, text: String) {
         self.dirty = if self.original.contains('\r') {
             text != normalize(&self.original)
@@ -226,6 +286,41 @@ mod tests {
     use std::fs;
 
     use super::*;
+
+    #[test]
+    fn renaming_keeps_drafts_and_deleting_closes_only_affected_tabs() {
+        let dir = tempfile::tempdir().unwrap();
+        VirtualDom::new(MainView).in_scope(ScopeId::ROOT, || {
+            let mut workspace = Workspace::new();
+            workspace.open(Library::open(dir.path().into())).unwrap();
+            workspace.create("Notes2/Other.md", false).unwrap();
+            workspace.create("Notes/A.md", false).unwrap();
+            workspace.create("Notes/Sub/B.md", false).unwrap();
+            let id = workspace.tabs.read()[2].id;
+            workspace.tabs.write()[2].edit("Draft".into());
+            assert!(workspace.delete("Notes", true).is_err());
+            assert!(workspace.delete("Notes/Sub/B.md", false).is_err());
+            assert!(dir.path().join("Notes/A.md").exists());
+            assert_eq!(workspace.tabs.read().len(), 3);
+            workspace.rename("Notes", "Work", true).unwrap();
+            workspace
+                .rename("Work/Sub/B.md", "Work/Sub/C.md", false)
+                .unwrap();
+            assert_eq!((workspace.active)().unwrap(), "Work/Sub/C.md");
+            assert_eq!(workspace.tabs.read()[1].path, "Work/A.md");
+            workspace.save(id).unwrap();
+            assert_eq!(
+                fs::read_to_string(dir.path().join("Work/Sub/C.md")).unwrap(),
+                "Draft"
+            );
+            workspace.delete("Work", true).unwrap();
+            assert!(!dir.path().join("Work").exists());
+            assert_eq!(workspace.tabs.read().len(), 1);
+            assert_eq!((workspace.active)().unwrap(), "Notes2/Other.md");
+            workspace.delete("Notes2/Other.md", false).unwrap();
+            assert!((workspace.active)().is_none());
+        });
+    }
 
     #[test]
     fn switching_and_creating_preserve_independent_drafts() {

@@ -103,6 +103,36 @@ impl LibraryData for Library {
         .map_err(|e| e.to_string())?;
         self.refresh()
     }
+
+    fn rename(&mut self, path: &str, destination: &str, folder: bool) -> Result<(), String> {
+        let source = self.resolve(path, folder)?;
+        let target = self.resolve(destination, folder)?;
+        self.tree.change_entry(path, folder, Some(destination), || {
+            let kind = source
+                .symlink_metadata()
+                .map_err(|e| e.to_string())?
+                .file_type();
+            if (folder && !kind.is_dir()) || (!folder && !kind.is_file()) {
+                return Err("Item type changed. Refresh the library.".into());
+            }
+            if target.try_exists().map_err(|e| e.to_string())? {
+                return Err(format!("{destination} already exists"));
+            }
+            fs::rename(source, target).map_err(|e| e.to_string())
+        })
+    }
+
+    fn delete(&mut self, path: &str, folder: bool) -> Result<(), String> {
+        let target = self.resolve(path, folder)?;
+        self.tree.change_entry(path, folder, None, || {
+            if folder {
+                fs::remove_dir_all(target)
+            } else {
+                fs::remove_file(target)
+            }
+            .map_err(|e| e.to_string())
+        })
+    }
 }
 
 #[test]
@@ -131,4 +161,21 @@ fn disk_is_authoritative() {
         .contains_key("Empty"));
     assert!(library.tree().files.contains_key("Other.MD"));
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
+}
+
+#[test]
+fn rename_checks_disk_even_when_the_index_is_stale() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut library = Library::open(dir.path().into()).unwrap();
+    library.create("A.md", false).unwrap();
+    fs::write(dir.path().join("B.md"), "external").unwrap();
+    assert!(library.rename("A.md", "B.md", false).is_err());
+    assert_eq!(library.read("B.md").unwrap(), "external");
+    assert!(library.tree().document("A.md").is_some());
+    assert!(library.rename("A.md", "../B.md", false).is_err());
+    assert!(library.rename("A.md", "A.txt", false).is_err());
+    assert!(library.delete("", true).is_err());
+    library.delete("A.md", false).unwrap();
+    assert!(!dir.path().join("A.md").exists());
+    assert!(library.tree().document("A.md").is_none());
 }

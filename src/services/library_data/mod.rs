@@ -26,6 +26,61 @@ impl<T> Directory<T> {
             .files
             .get(name)
     }
+
+    // Check the index first, then update it only after the disk operation succeeds.
+    fn change_entry(
+        &mut self,
+        path: &str,
+        folder: bool,
+        destination: Option<&str>,
+        apply: impl FnOnce() -> Result<(), String>,
+    ) -> Result<(), String> {
+        validate(path, folder)?;
+        let (parent, name) = path.rsplit_once('/').unwrap_or(("", path));
+        let dir = parent
+            .split_terminator('/')
+            .try_fold(self, |dir, part| dir.folders.get_mut(part))
+            .ok_or("Parent folder no longer exists")?;
+        let new_name = if let Some(dest) = destination {
+            validate(dest, folder)?;
+            let (new_parent, new_name) = dest.rsplit_once('/').unwrap_or(("", dest));
+            if new_parent != parent {
+                return Err("Rename cannot move items between folders".into());
+            }
+            if name == new_name {
+                return Ok(());
+            }
+            if dir.files.contains_key(new_name) || dir.folders.contains_key(new_name) {
+                return Err(format!("{dest} already exists"));
+            }
+            Some(new_name)
+        } else {
+            None
+        };
+
+        fn update<V>(
+            map: &mut BTreeMap<String, V>,
+            name: &str,
+            new_name: Option<&str>,
+            apply: impl FnOnce() -> Result<(), String>,
+        ) -> Result<(), String> {
+            let entry = match map.entry(name.into()) {
+                std::collections::btree_map::Entry::Occupied(entry) => entry,
+                _ => return Err(format!("{name} no longer exists")),
+            };
+            apply()?;
+            let value = entry.remove();
+            if let Some(new_name) = new_name {
+                map.insert(new_name.into(), value);
+            }
+            Ok(())
+        }
+        if folder {
+            update(&mut dir.folders, name, new_name, apply)
+        } else {
+            update(&mut dir.files, name, new_name, apply)
+        }
+    }
 }
 
 pub trait LibraryData {
@@ -35,6 +90,8 @@ pub trait LibraryData {
     fn read(&self, path: &str) -> Result<String, String>;
     fn save(&mut self, path: &str, original: &str, text: &str) -> Result<(), String>;
     fn create(&mut self, path: &str, folder: bool) -> Result<(), String>;
+    fn rename(&mut self, path: &str, destination: &str, folder: bool) -> Result<(), String>;
+    fn delete(&mut self, path: &str, folder: bool) -> Result<(), String>;
 }
 
 fn markdown(name: &str) -> bool {
