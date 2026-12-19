@@ -410,6 +410,9 @@
   .mt-auto {
     margin-top: auto;
   }
+  .mr-1 {
+    margin-right: calc(var(--spacing) * 1);
+  }
   .mb-1 {
     margin-bottom: calc(var(--spacing) * 1);
   }
@@ -2354,6 +2357,21 @@
   .data-vertical\:flex-col {
     &[data-vertical] {
       flex-direction: column;
+    }
+  }
+  .data-\[alignment\=center\]\:text-center {
+    &[data-alignment="center"] {
+      text-align: center;
+    }
+  }
+  .data-\[alignment\=left\]\:text-left {
+    &[data-alignment="left"] {
+      text-align: left;
+    }
+  }
+  .data-\[alignment\=right\]\:text-right {
+    &[data-alignment="right"] {
+      text-align: right;
     }
   }
   .data-\[closing\=true\]\:opacity-0 {
