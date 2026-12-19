@@ -322,3 +322,26 @@ fn unclosed_code_reserves_space_for_the_header_and_padding() {
     assert_eq!(preview.row(0).height, 2 * LINE_HEIGHT + 16);
     assert_eq!(preview.height(), doc.layout(1..2, None).height() + 16);
 }
+
+#[test]
+fn nested_list_items_edit_one_line_at_a_time() {
+    let doc = Buffer::new("- parent\n  1. first\n     - child\n  2. second\n- sibling".into());
+    let layout = doc.layout(1..2, Some(2));
+    let rows: Vec<_> = layout.visible(0, 500).collect();
+    assert_eq!(rows.len(), 5);
+    for (i, row) in rows.iter().enumerate() {
+        assert_eq!(row.index, i);
+        assert_eq!(row.group, None);
+        assert_eq!(row.height, LINE_HEIGHT);
+    }
+}
+
+#[test]
+fn list_children_keep_multiline_code_and_table_spans() {
+    let doc =
+        Buffer::new("- code\n  ```\n  literal\n  ```\n- table\n  |a|b|\n  |:-|--|\n  |1|2|".into());
+    let layout = doc.layout(2..3, Some(6));
+    for i in 0..8 {
+        assert_eq!(layout.row(i).preview.is_none(), i != 0 && i != 4);
+    }
+}

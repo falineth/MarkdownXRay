@@ -29,49 +29,48 @@ fn parse_nested(markdown: &str, depth: usize) -> Vec<(usize, Preview)> {
             .collect();
     }
     let mut list_number = 0;
-    parse_markdown(markdown)
-        .into_iter()
-        .map(|ParsedBlock { lines, block }| {
-            if matches!(block, MarkdownBlock::OrderedListItem(..)) {
-                list_number += 1;
-            } else {
-                list_number = 0;
-            }
-            let nested = |content: &str| {
-                parse_nested(content, depth + 1)
+    let mut rows = Vec::new();
+    for ParsedBlock { lines, block } in parse_markdown(markdown) {
+        if matches!(block, MarkdownBlock::OrderedListItem(..)) {
+            list_number += 1;
+        } else {
+            list_number = 0;
+        }
+        let preview = match block {
+            MarkdownBlock::BlankLine() => Preview::Marker,
+            MarkdownBlock::HorizontalRule() => Preview::Rule,
+            MarkdownBlock::Paragraph(text) => Preview::Text(text),
+            MarkdownBlock::Heading(level, text) => Preview::Heading(level, text),
+            MarkdownBlock::CodeBlock(language, code) => Preview::Code(language, code),
+            MarkdownBlock::CheckBox(checked, text) => Preview::Checkbox(checked, text),
+            MarkdownBlock::Table(alignment, table) => Preview::Table(alignment, table),
+            MarkdownBlock::BlockQuote(content) => Preview::Group(
+                "border-l-4 border-(--rule) pl-4",
+                parse_nested(&content, depth + 1)
                     .into_iter()
                     .map(|(_, preview)| preview)
-                    .collect()
-            };
-            let preview = match block {
-                MarkdownBlock::BlankLine() => Preview::Marker,
-                MarkdownBlock::HorizontalRule() => Preview::Rule,
-                MarkdownBlock::Paragraph(text) => Preview::Text(text),
-                MarkdownBlock::Heading(level, text) => Preview::Heading(level, text),
-                MarkdownBlock::CodeBlock(language, code) => Preview::Code(language, code),
-                MarkdownBlock::CheckBox(checked, text) => Preview::Checkbox(checked, text),
-                MarkdownBlock::Table(alignment, table) => Preview::Table(alignment, table),
-                MarkdownBlock::BlockQuote(content) => {
-                    Preview::Group("border-l-4 border-(--rule) pl-4", nested(&content))
-                }
-                MarkdownBlock::OrderedListItem(text, content)
-                | MarkdownBlock::UnorderedListItem(text, content) => {
-                    let marker = if list_number == 0 {
-                        "•".into()
-                    } else {
-                        format!("{list_number}.")
-                    };
-                    let item = Preview::Item(marker, text);
-                    if lines.len() == 1 {
-                        item
-                    } else {
-                        Preview::Group("", vec![item, Preview::Group("pl-4.5", nested(&content))])
+                    .collect(),
+            ),
+            MarkdownBlock::OrderedListItem(text, content)
+            | MarkdownBlock::UnorderedListItem(text, content) => {
+                let marker = if list_number == 0 {
+                    "•".into()
+                } else {
+                    format!("{list_number}.")
+                };
+                rows.push((1, Preview::Item(marker, text)));
+                if lines.len() > 1 {
+                    // Indent each child independently, preserving multiline block spans.
+                    for (count, child) in parse_nested(&content, depth + 1) {
+                        rows.push((count, Preview::Group("pl-4.5", vec![child])));
                     }
                 }
-            };
-            (lines.len(), preview)
-        })
-        .collect()
+                continue;
+            }
+        };
+        rows.push((lines.len(), preview));
+    }
+    rows
 }
 
 impl Preview {
@@ -187,13 +186,16 @@ fn maps_prompt_ui_blocks_to_source_rows() {
         text.split('\n').count()
     );
     assert!(matches!(rows[0], (2, Preview::Heading(1, _))));
-    assert!(matches!(rows[1], (2, Preview::Group(..))));
+    assert!(matches!(&rows[1], (1, Preview::Item(n, _)) if n == "1."));
+    assert!(matches!(&rows[2], (1, Preview::Group(_, children))
+        if matches!(&children[..], [Preview::Item(n, _)] if n == "•")));
+    assert!(matches!(&rows[3], (1, Preview::Item(n, _)) if n == "2."));
     assert!(
-        matches!(&rows[2], (2, Preview::Group(_, children)) if matches!(&children[0], Preview::Item(n, _) if n == "2."))
+        matches!(&rows[4], (1, Preview::Group(_, children)) if matches!(&children[..], [Preview::Marker]))
     );
-    assert_eq!(rows[3].1.height(), 48 + 26);
-    assert!(matches!(rows[4], (3, Preview::Table(..))));
-    assert!(matches!(rows[5], (2, Preview::Code(None, _))));
+    assert_eq!(rows[5].1.height(), 48 + 26);
+    assert!(matches!(rows[6], (3, Preview::Table(..))));
+    assert!(matches!(rows[7], (2, Preview::Code(None, _))));
 }
 
 #[test]
