@@ -1,6 +1,6 @@
 // Each keyed editor owns one bridge. The textarea is the native editing
 // surface. Only source offsets cross the selection channel into Rust.
-const input = document.querySelector(".editor-input");
+const input = document.getElementById(`editor-input-${editorId}`);
 if (!input || input.dataset.connected) return;
 input.dataset.connected = "true";
 const view = input.previousElementSibling;

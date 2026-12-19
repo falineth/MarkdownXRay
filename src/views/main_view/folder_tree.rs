@@ -108,15 +108,6 @@ pub(super) fn FolderTree() -> Element {
                     }
                     if let Some(error) = (workspace.error)() {
                         p { role: "alert", "{error}" }
-                        if (workspace.dirty)() {
-                            button {
-                                onclick: move |_| {
-                                    workspace.show(None, String::new());
-                                    workspace.report(workspace.refresh());
-                                },
-                                "Discard edits"
-                            }
-                        }
                     }
                 }
                 if let Some(library) = library.as_ref() {

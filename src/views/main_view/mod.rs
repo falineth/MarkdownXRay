@@ -8,7 +8,7 @@ use dioxus::prelude::*;
 
 use self::buffer::Buffer;
 use self::folder_tree::FolderTree;
-use self::text_editor::TextEditor;
+use self::text_editor::EditorTabs;
 use crate::services::library_data::{Library, LibraryData};
 
 // Owned by the shared layout so visiting Settings keeps the session intact.
@@ -16,10 +16,9 @@ use crate::services::library_data::{Library, LibraryData};
 struct Workspace {
     library: Signal<Option<Library>>,
     active: Signal<Option<String>>,
-    revision: Signal<usize>,
-    buffer: Signal<Buffer>,
-    original: Signal<String>,
-    dirty: Signal<bool>,
+    tabs: Signal<Vec<Tab>>,
+    next_id: Signal<usize>,
+    closing: Signal<Option<usize>>,
     error: Signal<Option<String>>,
 }
 
@@ -39,10 +38,9 @@ impl Workspace {
         Self {
             library: Signal::new(None),
             active: Signal::new(None),
-            revision: Signal::new(0),
-            buffer: Signal::new(Buffer::new(String::new())),
-            original: Signal::new(String::new()),
-            dirty: Signal::new(false),
+            tabs: Signal::new(Vec::new()),
+            next_id: Signal::new(0),
+            closing: Signal::new(None),
             error: Signal::new(None),
         }
     }
@@ -51,51 +49,80 @@ impl Workspace {
         self.error.set(result.err());
     }
 
-    fn save(mut self) -> Result<(), String> {
-        if !*self.dirty.peek() {
+    fn new_tab(mut self, path: String, original: String) -> Tab {
+        *self.next_id.write() += 1;
+        Tab {
+            id: *self.next_id.peek(),
+            path,
+            buffer: Buffer::new(normalize(&original)),
+            original,
+            dirty: false,
+        }
+    }
+
+    fn save(mut self, id: usize) -> Result<(), String> {
+        let mut tabs = self.tabs.write();
+        let tab = tabs.iter_mut().find(|t| t.id == id).ok_or("Tab closed")?;
+        if !tab.dirty {
             return Ok(());
         }
-        let path = (self.active)().ok_or("No document selected")?;
-        let text = if self.original.peek().contains("\r\n") {
-            self.buffer.peek().text.replace('\n', "\r\n")
+        let text = if tab.original.contains("\r\n") {
+            tab.buffer.text.replace('\n', "\r\n")
         } else {
-            self.buffer.peek().text.clone()
+            tab.buffer.text.clone()
         };
-        self.library.write().as_mut().ok_or("No library")?.save(
-            &path,
-            &self.original.peek(),
-            &text,
-        )?;
-        self.original.set(text);
-        self.dirty.set(false);
+        self.library
+            .write()
+            .as_mut()
+            .ok_or("No library")?
+            .save(&tab.path, &tab.original, &text)?;
+        tab.original = text;
+        tab.dirty = false;
         Ok(())
     }
 
-    fn show(mut self, path: Option<String>, text: String) {
-        self.active.set(path);
-        self.buffer
-            .set(Buffer::new(text.replace("\r\n", "\n").replace('\r', "\n")));
-        self.original.set(text);
-        self.dirty.set(false);
-        *self.revision.write() += 1;
+    fn request_close(mut self, id: usize) {
+        if self.tabs.peek().iter().any(|t| t.id == id && t.dirty) {
+            self.closing.set(Some(id));
+        } else {
+            self.close(id);
+        }
     }
 
-    fn select(self, path: String) -> Result<(), String> {
-        self.save()?;
-        let text = self
-            .library
-            .peek()
-            .as_ref()
-            .ok_or("No library")?
-            .read(&path)?;
-        self.show(Some(path), text);
+    fn save_and_close(self, id: usize) -> Result<(), String> {
+        self.save(id)?;
+        self.close(id);
+        Ok(())
+    }
+
+    fn close(mut self, id: usize) {
+        let mut tabs = self.tabs.write();
+        let Some(index) = tabs.iter().position(|t| t.id == id) else {
+            return;
+        };
+        let removed = tabs.remove(index);
+        if self.active.peek().as_ref() == Some(&removed.path) {
+            let next = tabs.get(index).or_else(|| tabs.last());
+            self.active.set(next.map(|t| t.path.clone()));
+        }
+    }
+
+    fn select(mut self, path: String) -> Result<(), String> {
+        if !self.tabs.peek().iter().any(|t| t.path == path) {
+            let text = self
+                .library
+                .peek()
+                .as_ref()
+                .ok_or("No library")?
+                .read(&path)?;
+            let tab = self.new_tab(path.clone(), text);
+            self.tabs.write().push(tab);
+        }
+        self.active.set(Some(path));
         Ok(())
     }
 
     fn create(mut self, path: &str, folder: bool) -> Result<(), String> {
-        if !folder {
-            self.save()?;
-        }
         self.library
             .write()
             .as_mut()
@@ -113,44 +140,71 @@ impl Workspace {
             .as_mut()
             .ok_or("No library")?
             .refresh()?;
-        if !*self.dirty.peek() {
-            if let Some(path) = (self.active)() {
-                let exists = self
-                    .library
-                    .peek()
-                    .as_ref()
-                    .is_some_and(|library| library.tree().document(&path).is_some());
-                if exists {
-                    self.select(path)?;
-                } else {
-                    self.show(None, String::new());
+        let library = self.library.peek();
+        let library = library.as_ref().ok_or("No library")?;
+        let mut missing = Vec::new();
+        let mut tabs = self.tabs;
+        for tab in tabs.write().iter_mut().filter(|tab| !tab.dirty) {
+            if library.tree().document(&tab.path).is_none() {
+                missing.push(tab.id);
+            } else {
+                let text = library.read(&tab.path)?;
+                if text != tab.original {
+                    // Remount only changed textareas to reload their initial value.
+                    *tab = self.new_tab(tab.path.clone(), text);
                 }
             }
+        }
+        for id in missing {
+            self.close(id);
         }
         Ok(())
     }
 
     fn open(mut self, library: Result<Library, String>) -> Result<(), String> {
         let library = library?;
-        self.save()?;
+        if self.tabs.peek().iter().any(|t| t.dirty) {
+            return Err("Save or close unsaved tabs before opening another folder.".into());
+        }
         self.library.set(Some(library));
-        self.show(None, String::new());
+        self.tabs.write().clear();
+        self.active.set(None);
+        self.closing.set(None);
         Ok(())
+    }
+}
+
+struct Tab {
+    id: usize,
+    path: String,
+    buffer: Buffer,
+    original: String,
+    dirty: bool,
+}
+
+fn normalize(text: &str) -> String {
+    text.replace("\r\n", "\n").replace('\r', "\n")
+}
+
+impl Tab {
+    fn edit(&mut self, text: String) {
+        self.dirty = if self.original.contains('\r') {
+            text != normalize(&self.original)
+        } else {
+            text != self.original
+        };
+        self.buffer = Buffer::new(text);
     }
 }
 
 #[component]
 pub fn MainView() -> Element {
     let workspace = use_context::<Workspace>();
-    let revision = workspace.revision;
     rsx! {
         main { class: "workspace",
             FolderTree {}
-            if let Some(path) = (workspace.active)() {
-                // Remount the uncontrolled textarea even on a same-path reload.
-                for id in [revision()] {
-                    TextEditor { key: "{id}", path: path.clone() }
-                }
+            if workspace.active.read().is_some() {
+                EditorTabs {}
             } else {
                 p { class: "empty-workspace",
                     if workspace.library.read().is_some() {
@@ -164,54 +218,96 @@ pub fn MainView() -> Element {
     }
 }
 
-#[cfg(feature = "desktop")]
-#[test]
-fn switching_files_restores_the_edited_buffer() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut dom = VirtualDom::new(MainView);
-    let mut workspace = dom.in_scope(ScopeId::ROOT, || {
-        let workspace = Workspace::new();
-        provide_context(workspace);
-        workspace.open(Library::open(dir.path().into())).unwrap();
-        workspace.create("Drafts/Sea/Notes.md", false).unwrap();
-        workspace.create("Notes.md", false).unwrap();
-        workspace
-    });
-    dom.rebuild_to_vec();
-    dom.in_runtime(|| {
-        workspace.buffer.set(Buffer::new("Edited draft".into()));
-        workspace.dirty.set(true);
-        workspace.select("Drafts/Sea/Notes.md".into()).unwrap();
-    });
-    let input_value = |dom: &mut VirtualDom| {
-        dom.render_immediate_to_vec()
-            .edits
-            .into_iter()
-            .find_map(|edit| match edit {
-                dioxus::dioxus_core::Mutation::SetAttribute {
-                    name: "initial_value",
-                    value: dioxus::dioxus_core::AttributeValue::Text(text),
-                    ..
-                } => Some(text),
-                _ => None,
-            })
-    };
-    assert_eq!(input_value(&mut dom).unwrap(), "");
-    dom.in_runtime(|| workspace.select("Notes.md".into()).unwrap());
-    assert_eq!(input_value(&mut dom).unwrap(), "Edited draft");
+#[cfg(all(test, feature = "desktop"))]
+mod tests {
+    use super::*;
+    use std::fs;
 
-    std::fs::write(dir.path().join("Notes.md"), "External change").unwrap();
-    dom.in_runtime(|| {
-        workspace.buffer.set(Buffer::new("In progress".into()));
-        workspace.dirty.set(true);
-        assert!(workspace.select("Drafts/Sea/Notes.md".into()).is_err());
-        assert_eq!((workspace.active)().unwrap(), "Notes.md");
-        assert_eq!(workspace.buffer.read().text, "In progress");
-        assert!((workspace.dirty)());
-        workspace.show(None, String::new());
-        workspace.select("Notes.md".into()).unwrap();
-        std::fs::remove_file(dir.path().join("Notes.md")).unwrap();
-        workspace.refresh().unwrap();
-        assert!((workspace.active)().is_none());
-    });
+    #[test]
+    fn switching_and_creating_preserve_independent_drafts() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut dom = VirtualDom::new(MainView);
+        let mut workspace = dom.in_scope(ScopeId::ROOT, || {
+            let mut workspace = Workspace::new();
+            provide_context(workspace);
+            workspace.open(Library::open(dir.path().into())).unwrap();
+            workspace.create("Notes.md", false).unwrap();
+            workspace.tabs.write()[0].edit("First".into());
+            workspace.create("Drafts", true).unwrap();
+            workspace.create("Drafts/Notes.md", false).unwrap();
+            workspace
+        });
+        dom.rebuild_to_vec();
+        dom.in_runtime(|| {
+            workspace.tabs.write()[1].edit("Second".into());
+            workspace.select("Notes.md".into()).unwrap();
+            workspace.refresh().unwrap();
+            assert!(workspace.open(Library::open(dir.path().into())).is_err());
+            let tabs = workspace.tabs.read();
+            assert_eq!(tabs.len(), 2);
+            assert_eq!(tabs[0].buffer.text, "First");
+            assert_eq!(tabs[1].buffer.text, "Second");
+            assert!(tabs.iter().all(|t| t.dirty));
+            for tab in tabs.iter() {
+                assert_eq!(fs::read_to_string(dir.path().join(&tab.path)).unwrap(), "");
+            }
+            workspace.request_close(tabs[1].id);
+            assert_eq!((workspace.closing)(), Some(tabs[1].id));
+        });
+        dom.render_immediate_to_vec();
+        dom.in_runtime(|| {
+            workspace.closing.set(None);
+            assert_eq!(workspace.tabs.read().len(), 2);
+            let id = workspace.tabs.read()[1].id;
+            workspace.request_close(id);
+            workspace.save_and_close(id).unwrap();
+            assert_eq!(
+                fs::read_to_string(dir.path().join("Drafts/Notes.md")).unwrap(),
+                "Second"
+            );
+            assert_eq!((workspace.active)().unwrap(), "Notes.md");
+            let id = workspace.tabs.read()[0].id;
+            workspace.request_close(id);
+            workspace.close(id);
+            assert_eq!(fs::read_to_string(dir.path().join("Notes.md")).unwrap(), "");
+            assert!((workspace.active)().is_none());
+        });
+        dom.render_immediate_to_vec();
+    }
+
+    #[test]
+    fn refresh_and_save_conflicts_preserve_unsaved_text() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("Notes.md");
+        fs::write(&file, "Original\r\n").unwrap();
+        VirtualDom::new(MainView).in_scope(ScopeId::ROOT, || {
+            let mut workspace = Workspace::new();
+            workspace.open(Library::open(dir.path().into())).unwrap();
+            workspace.select("Notes.md".into()).unwrap();
+            workspace.tabs.write()[0].edit("Draft".into());
+            workspace.tabs.write()[0].edit("Original\n".into());
+            assert!(!workspace.tabs.read()[0].dirty);
+            fs::write(&file, "Updated").unwrap();
+            workspace.refresh().unwrap();
+            assert_eq!(workspace.tabs.read()[0].buffer.text, "Updated");
+            let id = workspace.tabs.read()[0].id;
+            workspace.tabs.write()[0].edit("Draft".into());
+            fs::write(&file, "Conflict").unwrap();
+            workspace.refresh().unwrap();
+            workspace.request_close(id);
+            assert!(workspace.save_and_close(id).is_err());
+            assert_eq!(workspace.tabs.read()[0].buffer.text, "Draft");
+            assert!(workspace.tabs.read()[0].dirty);
+            assert_eq!(fs::read_to_string(&file).unwrap(), "Conflict");
+            workspace.close(id);
+            workspace.select("Notes.md".into()).unwrap();
+            let clean_id = workspace.tabs.read()[0].id;
+            workspace.request_close(clean_id);
+            assert!(workspace.tabs.read().is_empty());
+            workspace.select("Notes.md".into()).unwrap();
+            fs::remove_file(file).unwrap();
+            workspace.refresh().unwrap();
+            assert!((workspace.active)().is_none());
+        });
+    }
 }
