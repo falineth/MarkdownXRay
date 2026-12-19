@@ -4,7 +4,7 @@ use tabi_ui::icons::{MdChevronRight, MdClose, MdDescription};
 
 use super::buffer::Buffer;
 use super::markdown::annotated;
-use super::Workspace;
+use super::{Workspace, ACTION_BUTTON, HEADER};
 
 #[derive(Clone, Copy, Default, PartialEq)]
 struct Selection {
@@ -54,7 +54,11 @@ fn source(doc: &Buffer, i: usize, selection: Selection) -> Element {
         if caret && selection.backward {
             span { class: "editor-caret" }
         }
-        span { class: "editor-selection", "data-more": "{more}", "{&text[a..b]}" }
+        span {
+            class: "bg-view-foregroundlink/25 data-[more=true]:pr-[1ch]",
+            "data-more": "{more}",
+            "{&text[a..b]}"
+        }
         if caret && !selection.backward {
             span { class: "editor-caret" }
         }
@@ -75,30 +79,38 @@ pub(super) fn EditorTabs() -> Element {
     });
 
     rsx! {
-        div { class: "editor-area",
-            nav { class: "editor-tabs", aria_label: "Open documents",
+        div { class: "grid min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)]",
+            nav {
+                class: "flex overflow-x-auto border-b border-(--rule) bg-window-backgroundnormal text-[13px]",
+                aria_label: "Open documents",
                 for tab in tabs.iter() {
                     {
                         let id = tab.id;
                         let path = tab.path.clone();
                         let name = tab.path.rsplit('/').next().unwrap();
+                        let current = active.as_ref() == Some(&tab.path);
                         rsx! {
                             div {
                                 key: "{id}",
-                                class: "editor-tab",
-                                aria_current: if active.as_ref() == Some(&tab.path) { "page" },
+                                class: "editor-tab flex max-w-[min(240px,90%)] flex-none items-center border-r border-(--rule) pr-1.5",
+                                class: if current { "bg-view-backgroundnormal text-(--ink) shadow-[inset_0_2px_var(--accent)]" } else { "text-(--muted)" },
+                                aria_current: if current { "page" },
                                 onauxclick: move |_| workspace.request_close(id),
                                 button {
-                                    class: "tab-name",
+                                    class: "flex h-10 min-w-0 cursor-pointer items-center gap-[7px] pr-2.5 pl-3.5 hover:text-(--ink)",
                                     title: "{tab.path}",
                                     onclick: move |_| workspace.report(workspace.select(path.clone())),
                                     if tab.dirty {
-                                        span { class: "tab-dirty", aria_label: "Unsaved changes", "●" }
+                                        span {
+                                            class: "text-[10px] text-(--accent)",
+                                            aria_label: "Unsaved changes",
+                                            "●"
+                                        }
                                     }
-                                    span { "{name}" }
+                                    span { class: "truncate", "{name}" }
                                 }
                                 button {
-                                    class: "tab-close",
+                                    class: "flex cursor-pointer items-center rounded-sm p-1 hover:bg-(--rule)",
                                     aria_label: "Close {tab.path}",
                                     title: "Close {tab.path}",
                                     onclick: move |_| workspace.request_close(id),
@@ -187,26 +199,26 @@ fn TextEditor(id: usize, path: String, active: bool) -> Element {
 
     rsx! {
         section {
-            class: "editor",
+            class: "editor grid min-w-0 grid-rows-[auto_minmax(0,1fr)_auto] [&[hidden]]:hidden",
             hidden: !active,
             style: "--gutter: calc({digits}ch + 32px)",
-            header {
-                Icon { icon: MdDescription }
+            header { class: "{HEADER} text-(--muted) compact:[&_svg:nth-of-type(2)]:hidden",
+                Icon { class: "text-(--accent)", icon: MdDescription }
                 for folder in parts {
-                    span { "{folder}" }
+                    span { class: "truncate compact:hidden", "{folder}" }
                     Icon { icon: MdChevronRight }
                 }
-                strong { "{name}" }
+                strong { class: "truncate font-semibold text-(--ink)", "{name}" }
                 button {
-                    class: "save",
+                    class: "save {ACTION_BUTTON} ml-auto disabled:cursor-default disabled:text-(--muted)",
                     disabled: !tab.dirty,
                     onclick: move |_| workspace.report(workspace.save(id)),
                     "Save"
                 }
             }
-            div { class: "editor-body",
+            div { class: "editor-body relative overflow-hidden",
                 div {
-                    class: "editor-scroll",
+                    class: "absolute inset-0 overflow-auto [overflow-anchor:none]",
                     aria_hidden: "true",
                     onscroll: move |e| scroll.set(e.scroll_top() as usize),
                     onresize: move |e| {
@@ -215,29 +227,35 @@ fn TextEditor(id: usize, path: String, active: bool) -> Element {
                         }
                     },
                     div {
-                        class: "editor-lines",
+                        class: "editor-lines relative grid min-h-full w-max min-w-full cursor-text touch-none",
                         height: "{doc.height}px",
                         "data-top": "{target}",
                         "data-head": "{sel.head()}",
                         "data-height": "{doc.preview(head).height()}",
                         for i in doc.visible(scroll(), height()) {
                             div {
-                                class: "editor-row",
+                                class: "editor-row relative col-start-1 row-start-1 grid grid-cols-[var(--gutter)_1fr] items-center self-start bg-view-backgroundnormal pr-5 whitespace-pre",
                                 key: "{i}",
                                 top: "{doc.top(i)}px",
                                 height: "{doc.preview(i).height()}px",
                                 "data-start": "{doc.start(i)}",
                                 "data-active": "{sel.includes(doc, i)}",
-                                span { class: "line-number", "{i + 1}" }
-                                div { class: "source", {source(doc, i, sel)} }
-                                div { class: "preview", {doc.preview(i).render()} }
+                                span { class: "line-number sticky left-0 z-1 flex items-center justify-end self-stretch bg-inherit pr-5 text-[12px] text-(--muted) select-none",
+                                    "{i + 1}"
+                                }
+                                div { class: "source invisible col-start-2 row-start-1 min-h-[26px] w-max select-text",
+                                    {source(doc, i, sel)}
+                                }
+                                div { class: "preview col-start-2 row-start-1 min-h-[26px]",
+                                    {doc.preview(i).render()}
+                                }
                             }
                         }
                     }
                 }
                 EditorInput { id, name: name.to_owned(), selection }
             }
-            footer {
+            footer { class: "flex items-center gap-4 border-t border-(--rule) px-4 py-1.5 text-[12px] text-(--muted)",
                 span {
                     "{doc.len()} line"
                     if doc.len() != 1 {
@@ -250,8 +268,8 @@ fn TextEditor(id: usize, path: String, active: bool) -> Element {
                         "s"
                     }
                 }
-                span { "Markdown" }
-                span { "UTF-8" }
+                span { class: "ml-auto compact:hidden", "Markdown" }
+                span { class: "compact:hidden", "UTF-8" }
             }
         }
     }
@@ -272,7 +290,7 @@ fn EditorInput(id: usize, name: String, mut selection: Signal<Selection>) -> Ele
         .clone();
     rsx! {
         textarea {
-            class: "editor-input",
+            class: "pointer-events-none absolute top-0 left-0 h-[26px] w-0.5 resize-none overflow-hidden border-0 p-0 whitespace-pre opacity-0",
             aria_label: "{name}",
             id: "editor-input-{id}",
             initial_value: initial,

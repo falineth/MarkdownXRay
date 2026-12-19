@@ -2,7 +2,7 @@ use dioxus::prelude::*;
 use tabi_ui::components::*;
 use tabi_ui::icons::{MdChevronRight, MdCreateNewFolder, MdDescription};
 
-use super::Workspace;
+use super::{Workspace, ACTION_BUTTON, HEADER};
 use crate::services::library_data::{Directory, LibraryData};
 use crate::views::main_view::select_folder::{SelectFolderButton, SelectFolderDialog};
 
@@ -53,32 +53,44 @@ fn CreateMenu(prefix: String) -> Element {
     }
 }
 
+const TREE_ROW: &str =
+    "flex w-full cursor-pointer items-center gap-2 rounded-[5px] px-2 py-[7px] select-none";
+
 fn rows<T>(tree: &Directory<T>, prefix: &str, workspace: Workspace) -> Element {
     rsx! {
-        for (name , child) in &tree.folders {
+        for (name, child) in &tree.folders {
             details { key: "dir-{name}",
-                summary { oncontextmenu: move |event| event.stop_propagation(),
-                    ContextMenuArea { class: "folder-row",
-                        Icon { class: "arrow", icon: MdChevronRight }
+                summary {
+                    class: "list-none font-medium hover:bg-window-backgroundalternate",
+                    oncontextmenu: move |event| event.stop_propagation(),
+                    ContextMenuArea { class: "{TREE_ROW}",
+                        Icon {
+                            class: "arrow text-(--muted)",
+                            icon: MdChevronRight,
+                        }
                         "{name}"
                         CreateMenu { prefix: "{prefix}{name}/" }
                     }
                 }
-                div { class: "tree-children", {rows(child, &format!("{prefix}{name}/"), workspace)} }
+                div { class: "pl-[19px]", {rows(child, &format!("{prefix}{name}/"), workspace)} }
             }
         }
         for name in tree.files.keys() {
             {
                 let path = format!("{prefix}{name}");
+                let current = workspace.active.read().as_ref() == Some(&path);
                 rsx! {
                     button {
                         key: "file-{name}",
-                        class: "file-row",
+                        class: "{TREE_ROW} hover:bg-window-backgroundalternate aria-current:font-medium aria-current:text-(--accent) aria-current:bg-window-foregroundlink/14",
                         oncontextmenu: move |event| event.stop_propagation(),
-                        aria_current: if workspace.active.read().as_ref() == Some(&path) { "true" },
+                        aria_current: if current { "true" },
                         onclick: move |_| workspace.report(workspace.select(path.clone())),
-                        Icon { icon: MdDescription }
-                        span { "{name}" }
+                        Icon {
+                            class: if current { "text-inherit" } else { "text-(--muted)" },
+                            icon: MdDescription,
+                        }
+                        span { class: "truncate", "{name}" }
                     }
                 }
             }
@@ -93,26 +105,33 @@ pub(super) fn FolderTree() -> Element {
     let mut target = use_context_provider(|| Signal::new(None::<CreateTarget>));
     let library = workspace.library.read();
     rsx! {
-        aside { id: "file-tree", class: "file-tree", aria_label: "Files",
-            ContextMenuArea { class: "tree-root",
-                header { "Files" }
+        aside {
+            id: "file-tree",
+            class: "file-tree overflow-auto bg-window-backgroundnormal text-(--ink)",
+            aria_label: "Files",
+            ContextMenuArea { class: "min-h-full",
+                header { class: "{HEADER} font-semibold", "Files" }
                 div {
-                    class: "file-actions",
+                    class: "flex flex-wrap gap-1.5 border-b border-(--rule) p-3 text-[13px] wrap-anywhere",
                     oncontextmenu: move |event| event.stop_propagation(),
                     SelectFolderButton { show_folder_picker }
                     if let Some(library) = library.as_ref() {
-                        button { onclick: move |_| workspace.report(workspace.refresh()),
+                        button {
+                            class: ACTION_BUTTON,
+                            onclick: move |_| workspace.report(workspace.refresh()),
                             "Refresh"
                         }
-                        small { "{library.label()}" }
+                        small { class: "w-full text-(--muted)", "{library.label()}" }
                     }
                     if let Some(error) = (workspace.error)() {
-                        p { role: "alert", "{error}" }
+                        p { class: "w-full font-semibold", role: "alert", "{error}" }
                     }
                 }
                 if let Some(library) = library.as_ref() {
                     CreateMenu { prefix: "" }
-                    nav { {rows(library.tree(), "", workspace)} }
+                    nav { class: "px-2 py-2.5 compact:px-0.5! compact:[&_details_button]:pl-4.5",
+                        {rows(library.tree(), "", workspace)}
+                    }
                 }
             }
             if let Some(request) = target() {
@@ -139,7 +158,7 @@ pub(super) fn FolderTree() -> Element {
             }
         }
         div {
-            class: "tree-divider",
+            class: "tree-divider relative z-2 -mx-1 cursor-col-resize touch-none select-none",
             role: "separator",
             tabindex: "0",
             aria_label: "Files",

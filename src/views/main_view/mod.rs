@@ -11,6 +11,10 @@ use self::folder_tree::FolderTree;
 use self::text_editor::EditorTabs;
 use crate::services::library_data::{Library, LibraryData};
 
+const HEADER: &str = "flex h-[46px] items-center gap-2 border-b border-(--rule) px-4.5 text-[13px]";
+const ACTION_BUTTON: &str =
+    "cursor-pointer rounded-[5px] border border-(--rule) px-2 py-[5px] text-(--accent)";
+
 // Owned by the shared layout so visiting Settings keeps the session intact.
 #[derive(Clone, Copy)]
 struct Workspace {
@@ -201,12 +205,12 @@ impl Tab {
 pub fn MainView() -> Element {
     let workspace = use_context::<Workspace>();
     rsx! {
-        main { class: "workspace",
+        main { class: "workspace grid min-w-0 flex-1 grid-rows-[100%] bg-view-backgroundnormal text-(--ink) compact:[--tree-default:34%]",
             FolderTree {}
             if workspace.active.read().is_some() {
                 EditorTabs {}
             } else {
-                p { class: "empty-workspace",
+                p { class: "m-auto p-6 text-(--muted)",
                     if workspace.library.read().is_some() {
                         "Select a Markdown document or create one in Files."
                     } else {
@@ -220,8 +224,9 @@ pub fn MainView() -> Element {
 
 #[cfg(all(test, feature = "desktop"))]
 mod tests {
-    use super::*;
     use std::fs;
+
+    use super::*;
 
     #[test]
     fn switching_and_creating_preserve_independent_drafts() {

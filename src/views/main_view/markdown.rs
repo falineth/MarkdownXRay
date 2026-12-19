@@ -80,9 +80,9 @@ fn parse_nested(markdown: &str, depth: usize) -> Vec<Preview> {
             }
             MarkdownBlock::BlockQuote(content) => {
                 rows.extend(
-                    parse_nested(&content, depth + 1)
-                        .into_iter()
-                        .map(|row| Preview::Nested("md-quote", Box::new(row))),
+                    parse_nested(&content, depth + 1).into_iter().map(|row| {
+                        Preview::Nested("border-l-4 border-(--rule) pl-4", Box::new(row))
+                    }),
                 );
             }
             MarkdownBlock::OrderedListItem(text, content)
@@ -97,7 +97,7 @@ fn parse_nested(markdown: &str, depth: usize) -> Vec<Preview> {
                     rows.extend(
                         parse_nested(&content, depth + 1)
                             .into_iter()
-                            .map(|row| Preview::Nested("md-indent", Box::new(row))),
+                            .map(|row| Preview::Nested("pl-4.5", Box::new(row))),
                     );
                 }
             }
@@ -124,23 +124,35 @@ impl Preview {
             Self::Heading(n, text) => rsx! {
                 HeadingBlock { level: *n, text: text.clone() }
             },
-            Self::Text(text) => rsx! { MarkdownSpan { text: text.clone() } },
-            Self::Rule => rsx! { hr {} },
-            Self::Marker => rsx! {},
-            Self::Code(text) => rsx! { code { "{text}" } },
-            Self::Item(marker, text) => rsx! {
-                span { class: "md-marker", "{marker} " }
+            Self::Text(text) => rsx! {
                 MarkdownSpan { text: text.clone() }
             },
-            Self::Nested(class, row) => rsx! { div { class: "{class}", {row.render()} } },
+            Self::Rule => rsx! {
+                hr { class: "mt-[13px] border-(--rule)" }
+            },
+            Self::Marker => rsx! {},
+            Self::Code(text) => rsx! {
+                code { "{text}" }
+            },
+            Self::Item(marker, text) => rsx! {
+                span { class: "w-4.5 text-(--accent)", "{marker} " }
+                MarkdownSpan { text: text.clone() }
+            },
+            Self::Nested(class, row) => rsx! {
+                div { class: "{class}", {row.render()} }
+            },
             Self::Table {
                 cells,
                 header,
                 widths,
             } => rsx! {
-                span { class: if *header { "md-header" },
+                span { class: if *header { "font-bold" },
                     for (cell, width) in cells.iter().zip(widths.iter()) {
-                        span { class: "md-cell", width: "{width}ch", MarkdownSpan { text: cell.trim().to_owned() } }
+                        span {
+                            class: "inline-block border border-(--rule) px-1.5 py-0.5 [font-family:ui-monospace,monospace]",
+                            width: "{width}ch",
+                            MarkdownSpan { text: cell.trim().to_owned() }
+                        }
                     }
                 }
             },
@@ -156,8 +168,14 @@ pub(super) fn annotated(text: &str) -> Element {
             {
                 let word = token.trim_end_matches(|c: char| !c.is_alphabetic());
                 let suffix = &token[word.len()..];
-                if matches!(word.to_ascii_lowercase().as_str(), "teh" | "recieve" | "seperate" | "mispell" | "definately") {
-                    rsx! { span { class: "misspelling", "{word}" } "{suffix}" }
+                if matches!(
+                    word.to_ascii_lowercase().as_str(),
+                    "teh" | "recieve" | "seperate" | "mispell" | "definately"
+                ) {
+                    rsx! {
+                        span { class: "underline decoration-wavy decoration-view-foregroundnegative", "{word}" }
+                        "{suffix}"
+                    }
                 } else {
                     rsx! { "{token}" }
                 }

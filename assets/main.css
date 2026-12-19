@@ -3,59 +3,17 @@
     --muted: var(--color-view-foregroundinactive);
     --accent: var(--color-view-foregroundlink);
     --rule: color-mix(in srgb, var(--ink) 13%, transparent);
-    display: grid;
-    --tree-default: clamp(180px, 22%, 320px);
-    grid-template-columns: min(var(--tree-width, var(--tree-default)), 50%) 1px minmax(0, 1fr);
-    grid-template-rows: 100%;
-    flex: 1;
-    min-width: 0;
-    color: var(--ink);
-    background: var(--color-view-backgroundnormal);
+    grid-template-columns: min(var(--tree-width, var(--tree-default, clamp(180px, 22%, 320px))), 50%) 1px minmax(0, 1fr);
     font: 14px system-ui, sans-serif;
 }
 
-.workspace header, .editor footer, .folder-row, .file-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-
-.workspace header {
-    height: 46px;
-    padding: 0 18px;
-    border-bottom: 1px solid var(--rule);
-    font-size: 13px;
-}
-
 .workspace svg { width: 17px; height: 17px; flex: none; }
-.editor header, .editor footer, .file-row svg, .arrow { color: var(--muted); }
-.editor header strong { color: var(--ink); font-weight: 600; }
-.editor header strong, .file-row span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
 
 .file-tree, .tree-divider {
     --ink: var(--color-window-foregroundnormal);
     --muted: var(--color-window-foregroundinactive);
     --accent: var(--color-window-foregroundlink);
     --rule: color-mix(in srgb, var(--ink) 13%, transparent);
-    color: var(--ink);
-}
-
-.file-tree {
-    background: var(--color-window-backgroundnormal);
-    overflow: auto;
-}
-
-.tree-divider {
-    position: relative;
-    z-index: 2;
-    margin-inline: -4px;
-    cursor: col-resize;
-    touch-action: none;
-    user-select: none;
 }
 
 .tree-divider::before {
@@ -70,109 +28,14 @@
     background: var(--accent);
 }
 
-.tree-root { min-height: 100%; }
-.file-tree header { font-weight: 600; }
-.file-tree nav { padding: 10px 8px; }
-.folder-row, .file-row {
-    width: 100%;
-    padding: 7px 8px;
-    border-radius: 5px;
-    cursor: pointer;
-    user-select: none;
-}
-
-.file-tree summary { font-weight: 500; list-style: none; }
 .file-tree summary::-webkit-details-marker { display: none; }
 .file-tree details[open] > summary .arrow { transform: rotate(90deg); }
-.file-tree summary:hover, .file-row:hover { background: var(--color-window-backgroundalternate); }
-.tree-children { padding-left: 19px; }
-.file-row[aria-current] {
-    background: color-mix(in srgb, var(--accent) 14%, transparent);
-    font-weight: 500;
-}
 
-.file-row[aria-current] svg,
-.file-row[aria-current] span,
-.editor header svg:first-child { color: var(--accent); }
-
-
-.editor {
-    display: grid;
-    grid-template-rows: auto minmax(0, 1fr) auto;
-    min-width: 0;
-}
-
-.editor footer {
-    padding: 6px 16px;
-    border-top: 1px solid var(--rule);
-    gap: 16px;
-    font-size: 12px;
-}
-.editor footer span:nth-child(3) { margin-left: auto; }
-
-/* Each row reserves both widths and the larger of the two heights. */
+/* Keep text metrics in sync with the editor's row heights and hit testing. */
 .editor-body {
-    position: relative;
-    overflow: hidden;
     font: 15px/26px ui-monospace, "DejaVu Sans Mono", monospace;
     font-variant-ligatures: none;
     tab-size: 2;
-}
-
-.editor-scroll {
-    position: absolute;
-    inset: 0;
-    overflow: auto;
-    overflow-anchor: none;
-}
-
-.editor-lines {
-    /* Share the widest visible line's width, even when scrolled horizontally. */
-    display: grid;
-    width: max-content;
-    min-width: 100%;
-    min-height: 100%;
-    position: relative;
-    cursor: text;
-    touch-action: none;
-}
-
-.editor-row {
-    grid-area: 1 / 1;
-    align-self: start;
-    position: relative;
-    display: grid;
-    grid-template-columns: var(--gutter) 1fr;
-    align-items: center;
-    background-color: var(--color-view-backgroundnormal);
-    padding-right: 20px;
-    white-space: pre;
-}
-
-.line-number {
-    position: sticky;
-    left: 0;
-    z-index: 1;
-    background-color: inherit;
-    align-self: stretch;
-    display: flex;
-    justify-content: flex-end;
-    align-items: center;
-    padding-right: 20px;
-    font-size: 12px;
-    color: var(--muted);
-    user-select: none;
-}
-
-.editor-row .source, .editor-row .preview {
-    grid-area: 1 / 2;
-    min-height: 26px;
-}
-
-.editor-row .source {
-    visibility: hidden;
-    width: max-content;
-    user-select: text;
 }
 
 .editor-lines:not([data-editing]) .editor-row:hover,
@@ -185,24 +48,6 @@
 .editor-row:is([data-active="true"], [data-hit]) .preview { visibility: hidden; }
 .editor-row[data-active="true"] .line-number { color: var(--accent); }
 
-.editor-input {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 2px;
-    height: 26px;
-    resize: none;
-    padding: 0;
-    border: none;
-    opacity: 0;
-    pointer-events: none;
-    font: inherit;
-    white-space: pre;
-    overflow: hidden;
-}
-
-.editor-selection { background: color-mix(in srgb, var(--accent) 25%, transparent); }
-.editor-selection[data-more="true"] { padding-right: 1ch; }
 .editor-caret { position: relative; }
 .editor-caret::after {
     content: "";
@@ -213,7 +58,7 @@
     pointer-events: none;
 }
 
-.misspelling { text-decoration: wavy underline var(--color-view-foregroundnegative); }
+/* HeadingBlock and MarkdownSpan render their own heading and code elements. */
 .editor-row .preview { font: 16px/26px system-ui, sans-serif; }
 .preview :is(h1, h2, h3, h4, h5, h6) { font-size: 16px; font-weight: 700; line-height: 1.2; }
 .preview h1 { font-size: 36px; }
@@ -221,87 +66,4 @@
 .preview h3 { font-size: 24px; }
 .preview h4 { font-size: 20px; }
 .preview h5 { font-size: 18px; }
-.preview .md-marker { color: var(--accent); width: 18px; }
-.preview .md-quote { border-left: 4px solid var(--rule); padding-left: 16px; }
-.preview .md-indent { padding-left: 18px; }
 .preview code { background: var(--rule); padding: 1px 4px; border-radius: 3px; }
-.preview hr { margin-top: 13px; border-color: var(--rule); }
-.md-header { font-weight: bold; }
-.md-cell {
-    display: inline-block;
-    border: 1px solid var(--rule);
-    padding: 2px 6px;
-    font-family: ui-monospace, monospace;
-}
-
-@media (max-width: 650px) {
-    .workspace { --tree-default: 34%; }
-    .file-tree nav { padding-inline: 2px; }
-    .file-tree details .file-row { padding-left: 18px; }
-    .editor footer span:nth-child(n+3), .editor header span,
-    .editor header svg:nth-of-type(2) { display: none; }
-}
-
-.file-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    padding: 12px;
-    border-bottom: 1px solid var(--rule);
-    font-size: 13px;
-    overflow-wrap: anywhere;
-}
-
-.file-actions small, .file-actions input { width: 100%; }
-.file-actions small, .empty-workspace { color: var(--muted); }
-.empty-workspace { margin: auto; padding: 24px; }
-.file-actions button, .file-actions input, .editor .save {
-    border: 1px solid var(--rule);
-    border-radius: 5px;
-    padding: 5px 8px;
-}
-.file-actions button, .editor .save { color: var(--accent); cursor: pointer; }
-.editor .save { margin-left: auto; }
-.editor .save:disabled { color: var(--muted); cursor: default; }
-.editor header span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.file-actions [role="alert"] { width: 100%; font-weight: 600; }
-
-.editor-area {
-    display: grid;
-    grid-template-rows: auto minmax(0, 1fr);
-    min-width: 0;
-    min-height: 0;
-}
-.editor[hidden] { display: none; }
-.editor-tabs {
-    display: flex;
-    overflow-x: auto;
-    background: var(--color-window-backgroundnormal);
-    border-bottom: 1px solid var(--rule);
-    font-size: 13px;
-}
-.editor-tab {
-    display: flex;
-    flex: none;
-    align-items: center;
-    max-width: min(240px, 90%);
-    padding-right: 6px;
-    border-right: 1px solid var(--rule);
-    color: var(--muted);
-}
-.editor-tab[aria-current] {
-    background: var(--color-view-backgroundnormal);
-    box-shadow: inset 0 2px var(--accent);
-    color: var(--ink);
-}
-.editor-tab button {
-    display: flex;
-    align-items: center;
-    cursor: pointer;
-}
-.tab-name { min-width: 0; height: 40px; padding: 0 10px 0 14px; gap: 7px; }
-.tab-name span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tab-dirty { color: var(--accent); font-size: 10px; }
-.tab-close { padding: 4px; border-radius: 4px; }
-.tab-close:hover { background: var(--rule); }
-.tab-name:hover { color: var(--ink); }

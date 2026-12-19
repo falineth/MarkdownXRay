@@ -2,6 +2,8 @@
 
 @import "tabi-ui/tailwind.css";
 
+@custom-variant compact (@media (max-width: 650px));
+
 @theme {
   --animate-toast-open: toast-open 200ms ease-out;
   --animate-toast-close: toast-close var(--toast-exit-duration, 200ms) ease-in forwards;
