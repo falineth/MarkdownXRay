@@ -38,14 +38,14 @@
     tab-size: 2;
 }
 
-.editor-lines:not([data-editing]) .editor-row:hover,
-.editor-row:is([data-active="true"], [data-hit]) {
+.editor-lines:not([data-editing]) .editor-row:not([data-group]):hover,
+.editor-row:is([data-active="true"], [data-expanded="true"], [data-hit]) {
     background-color: var(--color-window-backgroundalternate);
 }
-.editor-lines:not([data-editing]) .editor-row:hover .source,
-.editor-row:is([data-active="true"], [data-hit]) .source { visibility: visible; }
-.editor-lines:not([data-editing]) .editor-row:hover .preview,
-.editor-row:is([data-active="true"], [data-hit]) .preview { visibility: hidden; }
+.editor-lines:not([data-editing]) .editor-row:not([data-group]):hover .source,
+.editor-row:is([data-active="true"], [data-expanded="true"], [data-hit]) .source { visibility: visible; }
+.editor-lines:not([data-editing]) .editor-row:not([data-group]):hover .preview,
+.editor-row:is([data-active="true"], [data-expanded="true"], [data-hit]) .preview { visibility: hidden; }
 .editor-row[data-active="true"] .line-number { color: var(--accent); }
 
 .editor-caret { position: relative; }
@@ -67,3 +67,44 @@
 .preview h4 { font-size: 20px; }
 .preview h5 { font-size: 18px; }
 .preview code { background: var(--rule); padding: 1px 4px; border-radius: 3px; }
+
+.editor-row[data-group] { align-items: start; }
+.editor-row[data-group] .line-number {
+    align-items: start;
+    text-align: right;
+    line-height: 26px;
+}
+.preview .markdown-code {
+    padding: 8px 12px;
+    border-radius: 5px;
+    background: var(--rule);
+}
+.preview .markdown-code-header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 26px;
+    color: var(--muted);
+    font: 500 13px/26px system-ui, sans-serif;
+}
+.preview pre {
+    margin: 0;
+    font: 15px/26px ui-monospace, "DejaVu Sans Mono", monospace;
+}
+.preview pre code {
+    display: block;
+    min-height: 26px;
+    font: inherit;
+    padding: 0;
+    background: none;
+}
+.preview table { border-collapse: collapse; font: inherit; }
+.preview :is(th, td) {
+    height: 26px;
+    min-width: 8ch;
+    padding: 0 10px;
+    border: 1px solid var(--rule);
+}
+.preview th { background: var(--rule); font-weight: 700; }
+/* Preserve the final empty line inside a fence. */
+.preview pre code::after { content: "\200b"; }

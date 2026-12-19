@@ -1,117 +1,77 @@
 use dioxus::prelude::*;
-use tabi_ui::components::{HeadingBlock, Icon, MarkdownSpan};
+use tabi_ui::components::{HeadingBlock, Icon, MarkdownCodeBlock, MarkdownSpan};
 use tabi_ui::icons::{MdCheckBox, MdCheckBoxOutlineBlank};
 use tabi_ui::markdown::blocks::TableAlignment;
 use tabi_ui::markdown::{parse_markdown, MarkdownBlock, ParsedBlock};
 
-// One preview per source row, including syntax-only rows inside a block.
+// Syntax-only lines count toward the source span, never the preview height.
 pub(super) enum Preview {
     Heading(u8, String),
     Text(String),
     Rule,
     Marker,
-    Code(String),
-    Table {
-        cells: Vec<String>,
-        header: bool,
-        columns: std::rc::Rc<[(usize, TableAlignment)]>,
-    },
+    Code(Option<String>, Vec<String>),
+    Table(Vec<TableAlignment>, Vec<Vec<String>>),
+    Group(&'static str, Vec<Preview>),
     Checkbox(bool, String),
     Item(String, String),
-    Nested(&'static str, Box<Preview>),
 }
 
-pub(super) fn parse(markdown: &str) -> Vec<Preview> {
+pub(super) fn parse(markdown: &str) -> Vec<(usize, Preview)> {
     parse_nested(markdown, 0)
 }
 
-fn parse_nested(markdown: &str, depth: usize) -> Vec<Preview> {
+fn parse_nested(markdown: &str, depth: usize) -> Vec<(usize, Preview)> {
     if depth >= 32 {
         return markdown
             .split('\n')
-            .map(|s| Preview::Text(s.into()))
+            .map(|s| (1, Preview::Text(s.into())))
             .collect();
     }
-    let mut rows = Vec::new();
     let mut list_number = 0;
-    for ParsedBlock { lines, block } in parse_markdown(markdown) {
-        let extra = lines.len() - 1;
-        if matches!(block, MarkdownBlock::OrderedListItem(..)) {
-            list_number += 1;
-        } else {
-            list_number = 0;
-        }
-        match block {
-            MarkdownBlock::BlankLine() => rows.push(Preview::Marker),
-            MarkdownBlock::HorizontalRule() => rows.push(Preview::Rule),
-            MarkdownBlock::Paragraph(text) => rows.push(Preview::Text(text)),
-            MarkdownBlock::Heading(level, text) => {
-                rows.push(Preview::Heading(level, text));
-                if extra > 0 {
-                    rows.push(Preview::Marker);
-                }
+    parse_markdown(markdown)
+        .into_iter()
+        .map(|ParsedBlock { lines, block }| {
+            if matches!(block, MarkdownBlock::OrderedListItem(..)) {
+                list_number += 1;
+            } else {
+                list_number = 0;
             }
-            MarkdownBlock::CodeBlock(code) => {
-                rows.push(Preview::Marker);
-                let closed = extra > code.len();
-                rows.extend(code.into_iter().map(Preview::Code));
-                if closed {
-                    rows.push(Preview::Marker);
-                }
-            }
-            MarkdownBlock::CheckBox(checked, text) => rows.push(Preview::Checkbox(checked, text)),
-            MarkdownBlock::Table(alignment, table) => {
-                let columns: std::rc::Rc<[_]> = alignment
+            let nested = |content: &str| {
+                parse_nested(content, depth + 1)
                     .into_iter()
-                    .enumerate()
-                    .map(|(i, align)| {
-                        let width = table
-                            .iter()
-                            .map(|r| r[i].chars().count() + 2)
-                            .max()
-                            .unwrap()
-                            .max(8);
-                        (width, align)
-                    })
-                    .collect();
-                for (i, cells) in table.into_iter().enumerate() {
-                    rows.push(Preview::Table {
-                        cells,
-                        header: i == 0,
-                        columns: columns.clone(),
-                    });
-                    if i == 0 {
-                        rows.push(Preview::Marker);
+                    .map(|(_, preview)| preview)
+                    .collect()
+            };
+            let preview = match block {
+                MarkdownBlock::BlankLine() => Preview::Marker,
+                MarkdownBlock::HorizontalRule() => Preview::Rule,
+                MarkdownBlock::Paragraph(text) => Preview::Text(text),
+                MarkdownBlock::Heading(level, text) => Preview::Heading(level, text),
+                MarkdownBlock::CodeBlock(language, code) => Preview::Code(language, code),
+                MarkdownBlock::CheckBox(checked, text) => Preview::Checkbox(checked, text),
+                MarkdownBlock::Table(alignment, table) => Preview::Table(alignment, table),
+                MarkdownBlock::BlockQuote(content) => {
+                    Preview::Group("border-l-4 border-(--rule) pl-4", nested(&content))
+                }
+                MarkdownBlock::OrderedListItem(text, content)
+                | MarkdownBlock::UnorderedListItem(text, content) => {
+                    let marker = if list_number == 0 {
+                        "•".into()
+                    } else {
+                        format!("{list_number}.")
+                    };
+                    let item = Preview::Item(marker, text);
+                    if lines.len() == 1 {
+                        item
+                    } else {
+                        Preview::Group("", vec![item, Preview::Group("pl-4.5", nested(&content))])
                     }
                 }
-            }
-            MarkdownBlock::BlockQuote(content) => {
-                rows.extend(
-                    parse_nested(&content, depth + 1).into_iter().map(|row| {
-                        Preview::Nested("border-l-4 border-(--rule) pl-4", Box::new(row))
-                    }),
-                );
-            }
-            MarkdownBlock::OrderedListItem(text, content)
-            | MarkdownBlock::UnorderedListItem(text, content) => {
-                let marker = if list_number == 0 {
-                    "•".into()
-                } else {
-                    format!("{list_number}.")
-                };
-                rows.push(Preview::Item(marker, text));
-                if extra > 0 {
-                    rows.extend(
-                        parse_nested(&content, depth + 1)
-                            .into_iter()
-                            .map(|row| Preview::Nested("pl-4.5", Box::new(row))),
-                    );
-                }
-            }
-        }
-    }
-    debug_assert_eq!(rows.len(), markdown.split('\n').count());
-    rows
+            };
+            (lines.len(), preview)
+        })
+        .collect()
 }
 
 impl Preview {
@@ -120,8 +80,9 @@ impl Preview {
             Self::Heading(1, _) => 48,
             Self::Heading(2, _) => 40,
             Self::Heading(..) => 34,
-            Self::Nested(_, row) => row.height(),
-            Self::Table { .. } => 32,
+            Self::Group(_, children) => children.iter().map(Self::height).sum(),
+            Self::Code(_, lines) => 16 + 26 * (1 + lines.len().max(1)),
+            Self::Table(_, rows) => 26 * rows.len() + 1,
             _ => 26,
         }
     }
@@ -138,15 +99,18 @@ impl Preview {
                 hr { class: "mt-[13px] border-(--rule)" }
             },
             Self::Marker => rsx! {},
-            Self::Code(text) => rsx! {
-                code { "{text}" }
+            Self::Code(language, lines) => rsx! {
+                MarkdownCodeBlock { language: language.clone(), code: lines.join("\n") }
             },
             Self::Checkbox(checked, text) => rsx! {
                 span { class: "inline-block min-w-4.5 text-(--accent)",
                     if *checked {
                         Icon { class: "inline-block", icon: MdCheckBox }
                     } else {
-                        Icon { class: "inline-block", icon: MdCheckBoxOutlineBlank }
+                        Icon {
+                            class: "inline-block",
+                            icon: MdCheckBoxOutlineBlank,
+                        }
                     }
                 }
                 MarkdownSpan { text: text.clone() }
@@ -155,21 +119,33 @@ impl Preview {
                 span { class: "inline-block min-w-4.5 text-(--accent)", "{marker} " }
                 MarkdownSpan { text: text.clone() }
             },
-            Self::Nested(class, row) => rsx! {
-                div { class: "{class}", {row.render()} }
+            Self::Group(class, children) => rsx! {
+                div { class: "{class}",
+                    for child in children {
+                        div { height: "{child.height()}px", {child.render()} }
+                    }
+                }
             },
-            Self::Table {
-                cells,
-                header,
-                columns,
-            } => rsx! {
-                span { class: if *header { "font-bold" },
-                    for (cell, (width, align)) in cells.iter().zip(columns.iter()) {
-                        span {
-                            class: "inline-block border border-(--rule) px-1.5 py-0.5 [font-family:ui-monospace,monospace]",
-                            width: "{width}ch",
-                            text_align: "{align}",
-                            MarkdownSpan { text: cell.trim().to_owned() }
+            Self::Table(columns, rows) => rsx! {
+                table {
+                    thead {
+                        tr {
+                            for (cell , align) in rows[0].iter().zip(columns) {
+                                th { text_align: "{align}",
+                                    MarkdownSpan { text: cell.trim().to_owned() }
+                                }
+                            }
+                        }
+                    }
+                    tbody {
+                        for row in &rows[1..] {
+                            tr {
+                                for (cell , align) in row.iter().zip(columns) {
+                                    td { text_align: "{align}",
+                                        MarkdownSpan { text: cell.trim().to_owned() }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -206,21 +182,27 @@ pub(super) fn annotated(text: &str) -> Element {
 fn maps_prompt_ui_blocks_to_source_rows() {
     let text = "Title\n===\n1) foo\n  - child\n2. bar\n\n> # Inner\n> text\n|a|b|\n|:-|--|\n|1|2|\n```\n# literal";
     let rows = parse(text);
-    assert_eq!(rows.len(), text.split('\n').count());
-    assert!(matches!(rows[0], Preview::Heading(1, _)));
-    assert!(matches!(&rows[4], Preview::Item(n, _) if n == "2."));
-    assert_eq!(rows[6].height(), 48);
-    assert!(matches!(rows[10], Preview::Table { header: false, .. }));
-    assert!(matches!(rows[12], Preview::Code(_)));
+    assert_eq!(
+        rows.iter().map(|(len, _)| len).sum::<usize>(),
+        text.split('\n').count()
+    );
+    assert!(matches!(rows[0], (2, Preview::Heading(1, _))));
+    assert!(matches!(rows[1], (2, Preview::Group(..))));
+    assert!(
+        matches!(&rows[2], (2, Preview::Group(_, children)) if matches!(&children[0], Preview::Item(n, _) if n == "2."))
+    );
+    assert_eq!(rows[3].1.height(), 48 + 26);
+    assert!(matches!(rows[4], (3, Preview::Table(..))));
+    assert!(matches!(rows[5], (2, Preview::Code(None, _))));
 }
 
 #[test]
 fn maps_checkboxes_to_individual_source_rows() {
     let rows = parse("- [ ] **pending**\n- [x] done\n- [X]\n- plain");
-    assert!(matches!(&rows[0], Preview::Checkbox(false, text) if text == "**pending**"));
-    assert!(matches!(&rows[1], Preview::Checkbox(true, text) if text == "done"));
-    assert!(matches!(&rows[2], Preview::Checkbox(true, text) if text.is_empty()));
-    assert!(matches!(rows[3], Preview::Item(..)));
+    assert!(matches!(&rows[0].1, Preview::Checkbox(false, text) if text == "**pending**"));
+    assert!(matches!(&rows[1].1, Preview::Checkbox(true, text) if text == "done"));
+    assert!(matches!(&rows[2].1, Preview::Checkbox(true, text) if text.is_empty()));
+    assert!(matches!(rows[3].1, Preview::Item(..)));
 }
 
 #[test]
@@ -228,11 +210,9 @@ fn preserves_column_alignment_across_table_rows() {
     use TableAlignment::{Center, Left, Right};
 
     let rows = parse("|A|B|C|D|\n|:---|:---:|---:|---|\n|1|2|3|4|");
-    assert!(matches!(rows[1], Preview::Marker));
-    for i in [0, 2] {
-        let Preview::Table { columns, .. } = &rows[i] else {
-            panic!("expected table row at line {i}");
-        };
-        assert_eq!(&**columns, &[(8, Left), (8, Center), (8, Right), (8, Left)]);
-    }
+    let [(3, Preview::Table(columns, cells))] = rows.as_slice() else {
+        panic!("expected one table");
+    };
+    assert_eq!(columns, &[Left, Center, Right, Left]);
+    assert_eq!(cells.len(), 2);
 }

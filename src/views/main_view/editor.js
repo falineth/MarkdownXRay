@@ -6,9 +6,10 @@ input.dataset.connected = "true";
 const view = input.previousElementSibling;
 const lines = view.firstElementChild;
 let last = "";
+let hover = null;
 function report() {
     const state = [input.selectionStart, input.selectionEnd,
-        input.selectionDirection === "backward", document.activeElement === input];
+        input.selectionDirection === "backward", document.activeElement === input, hover];
     if (last === state.join()) return;
     last = state.join();
     dioxus.send(state);
@@ -22,7 +23,18 @@ document.addEventListener("selectionchange", report);
 function restoreHover() {
     delete lines.dataset.editing;
 }
+function setHover(group) {
+    if (hover === group) return;
+    hover = group;
+    report();
+}
+lines.addEventListener("pointermove", e => {
+    const group = e.target.closest(".editor-row")?.dataset.group;
+    setHover(group == null ? null : Number(group));
+});
+lines.addEventListener("pointerleave", () => setHover(null));
 function suppressHover() {
+    setHover(null);
     lines.dataset.editing = "true";
     document.addEventListener("mousemove", restoreHover, { once: true });
 }
@@ -42,9 +54,7 @@ function anchorOffset() {
 }
 
 // Use the browser's text layout for tabs, surrogate pairs and mixed fonts.
-function offsetAt(row, x) {
-    const base = Number(row.dataset.start);
-    const source = row.querySelector(".source");
+function offsetAt(source, base, x) {
     const box = source.getBoundingClientRect();
     if (!source.textContent.length) return base;
     if (x <= box.left) return base;
@@ -68,7 +78,28 @@ function hitTest(x, y) {
     const row = Array.from(rows).find(r => r.getBoundingClientRect().bottom > y)
         ?? rows[rows.length - 1];
     row.dataset.hit = "true";
-    const position = offsetAt(row, x);
+    let base = Number(row.dataset.start);
+    let source = row.querySelector(".source");
+    // Touch, page navigation and fast clicks can land before hover expands
+    // the block. Measure just the source line that will be under the pointer.
+    const count = Number(row.dataset.count);
+    const line = Math.min(count - 1, Math.floor((y - row.getBoundingClientRect().top) / 26));
+    if (line > 0) {
+        const text = input.value;
+        for (let i = 0; i < line; i++) {
+            const next = text.indexOf("\n", base);
+            if (next < 0) break;
+            base = next + 1;
+        }
+        const end = text.indexOf("\n", base);
+        source = source.cloneNode(false);
+        source.textContent = text.slice(base, end < 0 ? undefined : end);
+        source.style.position = "absolute";
+        source.style.top = line * 26 + "px";
+        row.append(source);
+    }
+    const position = offsetAt(source, base, x);
+    if (line > 0) source.remove();
     delete row.dataset.hit;
     return position;
 }
@@ -280,7 +311,8 @@ input.addEventListener("keydown", e => {
 let following = false;
 const layout = new MutationObserver(records => {
     if (document.activeElement !== input) return;
-    if (records.some(r => r.target === lines && r.type === "attributes")) {
+    // Hover can reflow blocks above the caret while browsing elsewhere.
+    if (records.some(r => r.target === lines && r.attributeName === "data-head")) {
         following = true;
         const top = Number(lines.dataset.top);
         const bottom = top + Number(lines.dataset.height);

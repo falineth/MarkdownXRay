@@ -12,6 +12,7 @@ struct Selection {
     end: usize,
     backward: bool,
     focused: bool,
+    hover: Option<usize>,
 }
 
 impl Selection {
@@ -194,7 +195,13 @@ fn TextEditor(id: usize, path: String, active: bool) -> Element {
     let doc = &tab.buffer;
     let sel = selection();
     let head = doc.row_at(sel.head());
-    let target = doc.top(head);
+    let selected = if sel.focused || sel.start != sel.end {
+        doc.row_at(sel.start)..doc.row_at(sel.end) + 1
+    } else {
+        0..0
+    };
+    let layout = doc.layout(selected, sel.hover);
+    let target = layout.row(head);
     let digits = (doc.len().ilog10() + 1).max(3);
 
     rsx! {
@@ -228,26 +235,33 @@ fn TextEditor(id: usize, path: String, active: bool) -> Element {
                     },
                     div {
                         class: "editor-lines relative grid min-h-full w-max min-w-full cursor-text touch-none",
-                        height: "{doc.height}px",
-                        "data-top": "{target}",
+                        height: "{layout.height()}px",
+                        "data-top": "{target.top}",
                         "data-head": "{sel.head()}",
-                        "data-height": "{doc.preview(head).height()}",
-                        for i in doc.visible(scroll(), height()) {
+                        "data-height": "{target.height}",
+                        for row in layout.visible(scroll(), height()) {
                             div {
                                 class: "editor-row relative col-start-1 row-start-1 grid grid-cols-[var(--gutter)_1fr] items-center self-start bg-view-backgroundnormal pr-5 whitespace-pre",
-                                key: "{i}",
-                                top: "{doc.top(i)}px",
-                                height: "{doc.preview(i).height()}px",
-                                "data-start": "{doc.start(i)}",
-                                "data-active": "{sel.includes(doc, i)}",
+                                key: "{row.index}",
+                                top: "{row.top}px",
+                                height: "{row.height}px",
+                                "data-start": "{doc.start(row.index)}",
+                                "data-group": row.group.map(|start| start.to_string()),
+                                "data-count": "{row.count}",
+                                "data-expanded": "{row.preview.is_none()}",
+                                "data-active": "{sel.includes(doc, row.index)}",
                                 span { class: "line-number sticky left-0 z-1 flex items-center justify-end self-stretch bg-inherit pr-5 text-[12px] text-(--muted) select-none",
-                                    "{i + 1}"
+                                    {row.line_numbers()}
                                 }
                                 div { class: "source invisible col-start-2 row-start-1 min-h-[26px] w-max select-text",
-                                    {source(doc, i, sel)}
+                                    {source(doc, row.index, sel)}
                                 }
-                                div { class: "preview col-start-2 row-start-1 min-h-[26px]",
-                                    {doc.preview(i).render()}
+                                if let Some(preview) = row.preview {
+                                    div {
+                                        class: "preview col-start-2 row-start-1",
+                                        min_height: if row.count > 1 { "{row.height}px" } else { "26px" },
+                                        {preview.render()}
+                                    }
                                 }
                             }
                         }
@@ -305,8 +319,8 @@ fn EditorInput(id: usize, name: String, mut selection: Signal<Selection>) -> Ele
                 let mut events = document::eval(
                     &format!("const editorId = {id};\n{}", include_str!("editor.js")),
                 );
-                while let Ok((start, end, backward, focused)) = events
-                    .recv::<(usize, usize, bool, bool)>()
+                while let Ok((start, end, backward, focused, hover)) = events
+                    .recv::<(usize, usize, bool, bool, Option<usize>)>()
                     .await
                 {
                     selection
@@ -315,6 +329,7 @@ fn EditorInput(id: usize, name: String, mut selection: Signal<Selection>) -> Ele
                             end,
                             backward,
                             focused,
+                            hover,
                         });
                 }
             },
@@ -331,6 +346,7 @@ fn selection_reveals_every_touched_row() {
         end: 4,
         backward: true,
         focused: true,
+        hover: None,
     };
     assert_eq!(sel.head(), 1);
     assert!(sel.includes(&doc, 0) && sel.includes(&doc, 1));
