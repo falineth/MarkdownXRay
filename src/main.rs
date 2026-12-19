@@ -1,3 +1,4 @@
+mod services;
 mod views;
 
 use dioxus::prelude::*;

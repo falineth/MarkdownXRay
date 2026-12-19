@@ -14,7 +14,7 @@
     font: 14px system-ui, sans-serif;
 }
 
-.workspace header, .editor footer, .file-tree summary, .file-row {
+.workspace header, .editor footer, .folder-row, .file-row {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -70,9 +70,10 @@
     background: var(--accent);
 }
 
+.tree-root { min-height: 100%; }
 .file-tree header { font-weight: 600; }
 .file-tree nav { padding: 10px 8px; }
-.file-tree summary, .file-row {
+.folder-row, .file-row {
     width: 100%;
     padding: 7px 8px;
     border-radius: 5px;
@@ -82,9 +83,9 @@
 
 .file-tree summary { font-weight: 500; list-style: none; }
 .file-tree summary::-webkit-details-marker { display: none; }
-.file-tree details[open] .arrow { transform: rotate(90deg); }
+.file-tree details[open] > summary .arrow { transform: rotate(90deg); }
 .file-tree summary:hover, .file-row:hover { background: var(--color-window-backgroundalternate); }
-.file-tree details .file-row { padding-left: 27px; }
+.tree-children { padding-left: 19px; }
 .file-row[aria-current] {
     background: color-mix(in srgb, var(--accent) 14%, transparent);
     font-weight: 500;
@@ -240,3 +241,27 @@
     .editor footer span:nth-child(n+3), .editor header span,
     .editor header svg:nth-of-type(2) { display: none; }
 }
+
+.file-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 12px;
+    border-bottom: 1px solid var(--rule);
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+
+.file-actions small, .file-actions input { width: 100%; }
+.file-actions small, .empty-workspace { color: var(--muted); }
+.empty-workspace { margin: auto; padding: 24px; }
+.file-actions button, .file-actions input, .editor .save {
+    border: 1px solid var(--rule);
+    border-radius: 5px;
+    padding: 5px 8px;
+}
+.file-actions button, .editor .save { color: var(--accent); cursor: pointer; }
+.editor .save { margin-left: auto; }
+.editor .save:disabled { color: var(--muted); cursor: default; }
+.editor header span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-actions [role="alert"] { width: 100%; font-weight: 600; }

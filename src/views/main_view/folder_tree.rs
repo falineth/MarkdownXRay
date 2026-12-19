@@ -1,49 +1,149 @@
-use std::rc::Rc;
-
 use dioxus::prelude::*;
-use tabi_ui::components::Icon;
-use tabi_ui::icons::{MdChevronRight, MdDescription};
+use tabi_ui::components::*;
+use tabi_ui::icons::{MdChevronRight, MdCreateNewFolder, MdDescription};
 
-use super::File;
+use super::Workspace;
+use crate::services::library_data::{Directory, LibraryData};
+use crate::views::main_view::select_folder::{SelectFolderButton, SelectFolderDialog};
+
+#[derive(Clone)]
+struct CreateTarget {
+    prefix: String,
+    folder: bool,
+}
+
+impl CreateTarget {
+    fn path(&self, name: &str) -> Result<String, String> {
+        let name = name.trim();
+        if matches!(name, "" | "." | "..") || name.contains(['/', '\\', ':', '\0']) {
+            return Err("Enter a single name without path separators or colons.".into());
+        }
+        let mut path = format!("{}{name}", self.prefix);
+        if !self.folder && !name.contains('.') {
+            path.push_str(".md");
+        }
+        Ok(path)
+    }
+}
 
 #[component]
-pub(super) fn FolderTree(files: Rc<[File]>, mut active: Signal<usize>) -> Element {
-    // Mock files are grouped by their parent folder.
-    let mut index = 0;
+fn CreateMenu(prefix: String) -> Element {
+    let mut target = use_context::<Signal<Option<CreateTarget>>>();
+    let prompt = use_callback(move |(event, folder): (MouseEvent, bool)| {
+        // Keep menu clicks from toggling the folder summary.
+        event.prevent_default();
+        target.set(Some(CreateTarget {
+            prefix: prefix.clone(),
+            folder,
+        }));
+    });
+    rsx! {
+        ContextMenu {
+            MenuItem {
+                icon: MdDescription,
+                label: "New File…",
+                onclick: move |event| prompt.call((event, false)),
+            }
+            MenuItem {
+                icon: MdCreateNewFolder,
+                label: "New Folder…",
+                onclick: move |event| prompt.call((event, true)),
+            }
+        }
+    }
+}
+
+fn rows<T>(tree: &Directory<T>, prefix: &str, workspace: Workspace) -> Element {
+    rsx! {
+        for (name , child) in &tree.folders {
+            details { key: "dir-{name}",
+                summary { oncontextmenu: move |event| event.stop_propagation(),
+                    ContextMenuArea { class: "folder-row",
+                        Icon { class: "arrow", icon: MdChevronRight }
+                        "{name}"
+                        CreateMenu { prefix: "{prefix}{name}/" }
+                    }
+                }
+                div { class: "tree-children", {rows(child, &format!("{prefix}{name}/"), workspace)} }
+            }
+        }
+        for name in tree.files.keys() {
+            {
+                let path = format!("{prefix}{name}");
+                rsx! {
+                    button {
+                        key: "file-{name}",
+                        class: "file-row",
+                        oncontextmenu: move |event| event.stop_propagation(),
+                        aria_current: if workspace.active.read().as_ref() == Some(&path) { "true" },
+                        onclick: move |_| workspace.report(workspace.select(path.clone())),
+                        Icon { icon: MdDescription }
+                        span { "{name}" }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[component]
+pub(super) fn FolderTree() -> Element {
+    let show_folder_picker = use_signal(bool::default);
+    let workspace = use_context::<Workspace>();
+    let mut target = use_context_provider(|| Signal::new(None::<CreateTarget>));
+    let library = workspace.library.read();
     rsx! {
         aside { id: "file-tree", class: "file-tree", aria_label: "Files",
-            header { "Files" }
-            nav {
-                for group in files.chunk_by(|a, b| a.folder == b.folder) {
-                    {
-                        let folder = group[0].folder;
-                        let start = index;
-                        index += group.len();
-                        let rows = rsx! {
-                            for (id, file) in (start..).zip(group) {
-                                button {
-                                    class: "file-row",
-                                    aria_current: if id == active() { "true" },
-                                    onclick: move |_| active.set(id),
-                                    Icon { icon: MdDescription }
-                                    span { "{file.name}" }
-                                }
-                            }
-                        };
-                        if folder.is_empty() {
-                            rows
-                        } else {
-                            rsx! {
-                                details { open: true,
-                                    summary {
-                                        Icon { class: "arrow", icon: MdChevronRight }
-                                        "{folder}"
-                                    }
-                                    {rows}
-                                }
+            ContextMenuArea { class: "tree-root",
+                header { "Files" }
+                div {
+                    class: "file-actions",
+                    oncontextmenu: move |event| event.stop_propagation(),
+                    SelectFolderButton { show_folder_picker }
+                    if let Some(library) = library.as_ref() {
+                        button { onclick: move |_| workspace.report(workspace.refresh()),
+                            "Refresh"
+                        }
+                        small { "{library.label()}" }
+                    }
+                    if let Some(error) = (workspace.error)() {
+                        p { role: "alert", "{error}" }
+                        if (workspace.dirty)() {
+                            button {
+                                onclick: move |_| {
+                                    workspace.show(None, String::new());
+                                    workspace.report(workspace.refresh());
+                                },
+                                "Discard edits"
                             }
                         }
                     }
+                }
+                if let Some(library) = library.as_ref() {
+                    CreateMenu { prefix: "" }
+                    nav { {rows(library.tree(), "", workspace)} }
+                }
+            }
+            if let Some(request) = target() {
+                TextInputDialog {
+                    open: Some(true),
+                    title: if request.folder { "New Folder" } else { "New File" },
+                    placeholder: if request.folder { "Folder name" } else { "File name (e.g. Ideas.md)" },
+                    accept_text: "Create",
+                    on_open_change: move |open: bool| {
+                        if !open {
+                            target.set(None);
+                        }
+                    },
+                    on_accept_value: move |name: String| {
+                        let path = match request.path(&name) {
+                            Ok(path) => path,
+                            Err(error) => return Some(error),
+                        };
+                        let result = workspace.create(&path, request.folder);
+                        workspace.report(result.clone());
+                        result.err()
+                    },
                 }
             }
         }
@@ -58,6 +158,9 @@ pub(super) fn FolderTree(files: Rc<[File]>, mut active: Signal<usize>) -> Elemen
             onmounted: move |_| {
                 document::eval(include_str!("tree_divider.js"));
             },
+        }
+        if show_folder_picker() {
+            SelectFolderDialog { show_folder_picker }
         }
     }
 }

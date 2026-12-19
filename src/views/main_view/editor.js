@@ -199,6 +199,11 @@ const surroundingPairs = new Map([
 
 input.addEventListener("keydown", e => {
     if (e.isComposing) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        input.closest(".editor").querySelector(".save").click();
+        return;
+    }
     if (navigationKeys.has(e.key)) suppressHover();
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === ">" && input.selectionStart !== input.selectionEnd) {

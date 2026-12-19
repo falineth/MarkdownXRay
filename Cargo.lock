@@ -3064,8 +3064,13 @@ name = "markdown-x-ray"
 version = "0.1.0"
 dependencies = [
  "dioxus",
+ "rfd",
+ "serde",
+ "serde_json",
  "tabi-ui",
+ "tempfile",
  "tokio",
+ "web-sys",
 ]
 
 [[package]]
@@ -5071,6 +5076,7 @@ dependencies = [
  "dioxus-free-icons",
  "nanoid",
  "nanoid-wasm",
+ "rfd",
  "tokio",
  "web-sys",
 ]

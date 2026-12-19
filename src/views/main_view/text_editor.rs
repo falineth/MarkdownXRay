@@ -4,7 +4,7 @@ use tabi_ui::icons::{MdChevronRight, MdDescription};
 
 use super::buffer::Buffer;
 use super::markdown::annotated;
-use super::File;
+use super::Workspace;
 
 #[derive(Clone, Copy, Default, PartialEq)]
 struct Selection {
@@ -59,8 +59,11 @@ fn source(doc: &Buffer, i: usize, selection: Selection) -> Element {
 }
 
 #[component]
-pub(super) fn TextEditor(file: File) -> Element {
-    let buffer = file.buffer;
+pub(super) fn TextEditor(path: String) -> Element {
+    let workspace = use_context::<Workspace>();
+    let buffer = workspace.buffer;
+    let mut parts = path.split('/');
+    let name = parts.next_back().unwrap();
     let mut scroll = use_signal(|| 0usize);
     let mut height = use_signal(|| 0usize);
     let selection = use_signal(Selection::default);
@@ -74,11 +77,17 @@ pub(super) fn TextEditor(file: File) -> Element {
         section { class: "editor", style: "--gutter: calc({digits}ch + 32px)",
             header {
                 Icon { icon: MdDescription }
-                if !file.folder.is_empty() {
-                    span { "{file.folder}" }
+                for folder in parts {
+                    span { "{folder}" }
                     Icon { icon: MdChevronRight }
                 }
-                strong { "{file.name}" }
+                strong { "{name}" }
+                button {
+                    class: "save",
+                    disabled: !(workspace.dirty)(),
+                    onclick: move |_| workspace.report(workspace.save()),
+                    "Save"
+                }
             }
             div { class: "editor-body",
                 div {
@@ -107,7 +116,7 @@ pub(super) fn TextEditor(file: File) -> Element {
                         }
                     }
                 }
-                EditorInput { file, selection }
+                EditorInput { name: name.to_owned(), selection }
             }
             footer {
                 span { "{doc.len()} line" if doc.len() != 1 { "s" } }
@@ -122,16 +131,25 @@ pub(super) fn TextEditor(file: File) -> Element {
 // Native editing, composition, undo and clipboard operate on a single plain
 // string. The bridge maps pointer coordinates and selection to UTF-16 offsets.
 #[component]
-fn EditorInput(file: File, mut selection: Signal<Selection>) -> Element {
-    let mut buffer = file.buffer;
+fn EditorInput(name: String, mut selection: Signal<Selection>) -> Element {
+    let Workspace {
+        mut buffer,
+        mut dirty,
+        ..
+    } = use_context();
     rsx! {
         textarea {
             class: "editor-input",
-            aria_label: "{file.name}",
+            aria_label: "{name}",
             initial_value: buffer.peek().text.clone(),
             wrap: "off",
             spellcheck: false,
-            oninput: move |e| buffer.set(Buffer::new(e.value())),
+            oninput: move |e| {
+                buffer.set(Buffer::new(e.value()));
+                if !dirty() {
+                    dirty.set(true);
+                }
+            },
             onmounted: move |_| async move {
                 let mut events = document::eval(include_str!("editor.js"));
                 while let Ok((start, end, backward, focused)) = events.recv::<(usize, usize, bool, bool)>().await {
