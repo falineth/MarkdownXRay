@@ -1,6 +1,4 @@
 use dioxus::prelude::*;
-#[cfg(feature = "desktop")]
-use tabi_ui::components::Button;
 
 #[component]
 pub fn SelectFolderButton(show_folder_picker: Signal<bool>) -> Element {
@@ -11,11 +9,18 @@ pub fn SelectFolderButton(show_folder_picker: Signal<bool>) -> Element {
 
     #[cfg(feature = "desktop")]
     {
+        let handle_click_editor = use_callback(move |_| {
+            show_folder_picker.set(true);
+        });
+
+        use tabi_ui::components::*;
+        use tabi_ui::icons::MdFolderOpen;
+
         rsx! {
-            Button {
-                class: "cursor-pointer rounded-[5px]! border-(--rule)! py-[5px] text-(--accent)!",
-                onclick: move |_| show_folder_picker.set(true),
-                "Open folder"
+            DrawAction {
+                icon: MdFolderOpen,
+                label: "Editor",
+                onclick: handle_click_editor,
             }
         }
     }

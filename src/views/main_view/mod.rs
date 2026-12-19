@@ -1,7 +1,6 @@
 mod buffer;
 mod folder_tree;
 mod markdown;
-mod select_folder;
 mod text_editor;
 
 use dioxus::prelude::*;
@@ -17,7 +16,7 @@ const ACTION_BUTTON: &str =
 
 // Owned by the shared layout so visiting Settings keeps the session intact.
 #[derive(Clone, Copy)]
-struct Workspace {
+pub struct Workspace {
     library: Signal<Option<Library>>,
     active: Signal<Option<String>>,
     tabs: Signal<Vec<Tab>>,
@@ -49,7 +48,7 @@ impl Workspace {
         }
     }
 
-    fn report(mut self, result: Result<(), String>) {
+    pub fn report(mut self, result: Result<(), String>) {
         self.error.set(result.err());
     }
 
@@ -165,7 +164,7 @@ impl Workspace {
         Ok(())
     }
 
-    fn open(mut self, library: Result<Library, String>) -> Result<(), String> {
+    pub fn open(mut self, library: Result<Library, String>) -> Result<(), String> {
         let library = library?;
         if self.tabs.peek().iter().any(|t| t.dirty) {
             return Err("Save or close unsaved tabs before opening another folder.".into());

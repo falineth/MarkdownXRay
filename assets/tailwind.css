@@ -1009,9 +1009,6 @@
   .rounded-\[5px\] {
     border-radius: 5px;
   }
-  .rounded-\[5px\]\! {
-    border-radius: 5px !important;
-  }
   .rounded-\[min\(var\(--radius-md\)\,8px\)\] {
     border-radius: min(var(--radius-md), 8px);
   }
@@ -1081,9 +1078,6 @@
   }
   .border-\(--rule\) {
     border-color: var(--rule);
-  }
-  .border-\(--rule\)\! {
-    border-color: var(--rule) !important;
   }
   .border-\[color-mix\(in_srgb\,var\(--color-window-foregroundnormal\)_40\%\,var\(--color-window-backgroundnormal\)\)\] {
     border-color: color-mix(in srgb,#232629 40%,#eff0f1);
@@ -1502,9 +1496,6 @@
   }
   .text-\(--accent\) {
     color: var(--accent);
-  }
-  .text-\(--accent\)\! {
-    color: var(--accent) !important;
   }
   .text-\(--ink\) {
     color: var(--ink);

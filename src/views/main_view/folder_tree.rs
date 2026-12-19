@@ -2,9 +2,9 @@ use dioxus::prelude::*;
 use tabi_ui::components::*;
 use tabi_ui::icons::{MdChevronRight, MdCreateNewFolder, MdDescription};
 
-use super::{Workspace, ACTION_BUTTON, HEADER};
+use super::{Workspace, HEADER};
 use crate::services::library_data::{Directory, LibraryData};
-use crate::views::main_view::select_folder::{SelectFolderButton, SelectFolderDialog};
+use crate::views::main_view::ACTION_BUTTON;
 
 #[derive(Clone)]
 struct CreateTarget {
@@ -58,7 +58,7 @@ const TREE_ROW: &str =
 
 fn rows<T>(tree: &Directory<T>, prefix: &str, workspace: Workspace) -> Element {
     rsx! {
-        for (name, child) in &tree.folders {
+        for (name , child) in &tree.folders {
             details { key: "dir-{name}",
                 summary {
                     class: "list-none font-medium hover:bg-window-backgroundalternate",
@@ -100,7 +100,6 @@ fn rows<T>(tree: &Directory<T>, prefix: &str, workspace: Workspace) -> Element {
 
 #[component]
 pub(super) fn FolderTree() -> Element {
-    let show_folder_picker = use_signal(bool::default);
     let workspace = use_context::<Workspace>();
     let mut target = use_context_provider(|| Signal::new(None::<CreateTarget>));
     let library = workspace.library.read();
@@ -114,7 +113,6 @@ pub(super) fn FolderTree() -> Element {
                 div {
                     class: "flex flex-wrap gap-1.5 border-b border-(--rule) p-3 text-[13px] wrap-anywhere",
                     oncontextmenu: move |event| event.stop_propagation(),
-                    SelectFolderButton { show_folder_picker }
                     if let Some(library) = library.as_ref() {
                         button {
                             class: ACTION_BUTTON,
@@ -168,9 +166,6 @@ pub(super) fn FolderTree() -> Element {
             onmounted: move |_| {
                 document::eval(include_str!("tree_divider.js"));
             },
-        }
-        if show_folder_picker() {
-            SelectFolderDialog { show_folder_picker }
         }
     }
 }
