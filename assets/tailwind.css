@@ -621,9 +621,6 @@
   .w-3\/4 {
     width: calc(3/4 * 100%);
   }
-  .w-4\.5 {
-    width: calc(var(--spacing) * 4.5);
-  }
   .w-7 {
     width: calc(var(--spacing) * 7);
   }
@@ -740,6 +737,9 @@
   }
   .min-w-0 {
     min-width: calc(var(--spacing) * 0);
+  }
+  .min-w-4\.5 {
+    min-width: calc(var(--spacing) * 4.5);
   }
   .min-w-6 {
     min-width: calc(var(--spacing) * 6);

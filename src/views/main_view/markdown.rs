@@ -135,7 +135,7 @@ impl Preview {
                 code { "{text}" }
             },
             Self::Item(marker, text) => rsx! {
-                span { class: "w-4.5 text-(--accent)", "{marker} " }
+                span { class: "inline-block min-w-4.5 text-(--accent)", "{marker} " }
                 MarkdownSpan { text: text.clone() }
             },
             Self::Nested(class, row) => rsx! {
@@ -147,7 +147,7 @@ impl Preview {
                 widths,
             } => rsx! {
                 span { class: if *header { "font-bold" },
-                    for (cell, width) in cells.iter().zip(widths.iter()) {
+                    for (cell , width) in cells.iter().zip(widths.iter()) {
                         span {
                             class: "inline-block border border-(--rule) px-1.5 py-0.5 [font-family:ui-monospace,monospace]",
                             width: "{width}ch",

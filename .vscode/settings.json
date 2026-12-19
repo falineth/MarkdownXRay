@@ -28,5 +28,22 @@
         "tabi",
         "tabindex",
         "valuenow"
-    ]
+    ],
+    "files.associations": {
+        "*.css": "tailwindcss"
+    },
+    "files.watcherExclude": {
+        "**/.git/objects/**": true,
+        "**/.git/subtree-cache/**": true,
+        "**/.hg/store/**": true,
+        "**/node_modules/*/**": true,
+        "**/target/*/**": true
+    },
+    "tailwindCSS.experimental.classRegex": [
+        "class: \"(.*)\""
+    ],
+    "tailwindCSS.includeLanguages": {
+        "rust": "html"
+    },
+    "editor.minimap.markSectionHeaderRegex": "\\n\\s*\\n\\s{1,8}(?<label>\\w*)\\n\\s*\\n"
 }
