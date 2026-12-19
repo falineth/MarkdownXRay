@@ -1,6 +1,7 @@
 mod buffer;
 mod folder_tree;
 mod markdown;
+mod spelling;
 mod text_editor;
 
 use dioxus::prelude::*;

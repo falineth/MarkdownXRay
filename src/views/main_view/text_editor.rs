@@ -1,9 +1,14 @@
+use std::ops::Range;
+
 use dioxus::prelude::*;
-use tabi_ui::components::{ButtonDetails, ButtonVariant, Icon, MessageDialog};
-use tabi_ui::icons::{MdChevronRight, MdClose, MdDescription};
+use tabi_ui::components::{
+    ButtonDetails, ButtonVariant, ContextMenu, ContextMenuArea, Icon, MenuContext, MenuItem,
+    MessageDialog,
+};
+use tabi_ui::icons::{MdChevronRight, MdClose, MdDescription, MdEdit};
 
 use super::buffer::Buffer;
-use super::markdown::annotated;
+use super::spelling;
 use super::{Workspace, ACTION_BUTTON, HEADER};
 
 #[derive(Clone, Copy, Default, PartialEq)]
@@ -40,30 +45,123 @@ fn byte_at(text: &str, mut units: usize) -> usize {
     text.len()
 }
 
-fn source(doc: &Buffer, i: usize, selection: Selection) -> Element {
-    let text = doc.line(i);
-    if !selection.includes(doc, i) {
-        return annotated(text);
+#[derive(Clone, PartialEq)]
+struct Correction {
+    start: usize,
+    word: String,
+    suggestions: Vec<String>,
+}
+
+#[component]
+fn CorrectionMenu(id: usize, mut target: Signal<Option<Correction>>) -> Element {
+    let open = use_context::<MenuContext>().open;
+    use_effect(move || {
+        if !open() && target.peek().is_some() {
+            target.set(None);
+        }
+    });
+
+    let current = target.read();
+    rsx! {
+        ContextMenu {
+            if let Some(correction) = current.as_ref() {
+                if correction.suggestions.is_empty() {
+                    MenuItem { icon: MdEdit, disabled: true, label: "No suggestions" }
+                }
+                for suggestion in &correction.suggestions {
+                    {
+                        let start = correction.start;
+                        let word = correction.word.clone();
+                        let replacement = suggestion.clone();
+                        rsx! {
+                            MenuItem {
+                                icon: MdEdit,
+                                label: suggestion.clone(),
+                                onclick: move |_| {
+                                    let edit = document::eval(r#"
+                                        const [id, start, word, replacement] = await dioxus.recv();
+                                        const input = document.getElementById(`editor-input-${id}`);
+                                        input?.dispatchEvent(new CustomEvent("correct", {
+                                            detail: {start, word, replacement}
+                                        }));
+                                    "#);
+                                    let _ = edit.send((id, start, &word, &replacement));
+                                },
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
+}
+
+fn source(
+    doc: &Buffer,
+    i: usize,
+    selection: Selection,
+    mut pending: Signal<Option<Correction>>,
+) -> Element {
+    let text = doc.line(i);
     let start = doc.start(i);
+    // A caret or selection can split the displayed word, but every fragment
+    // must still correct the entire original word.
+    let errors = doc.errors(i);
+    let annotated = |part: Range<usize>| {
+        if part.is_empty() || errors.is_empty() {
+            let fragment = &text[part];
+            return rsx! { "{fragment}" };
+        }
+        let mut cursor = part.start;
+        rsx! {
+            for error in errors.iter().filter(|e| e.bytes.end > part.start && e.bytes.start < part.end) {
+                {
+                    let from = error.bytes.start.max(part.start);
+                    let before = &text[cursor..from];
+                    cursor = error.bytes.end.min(part.end);
+                    let fragment = &text[from..cursor];
+                    let word = text[error.bytes.clone()].to_owned();
+                    let offset = start + error.utf16;
+                    rsx! {
+                        "{before}"
+                        span {
+                            class: "underline decoration-wavy decoration-view-foregroundnegative",
+                            oncontextmenu: move |_| {
+                                pending.set(Some(Correction {
+                                    start: offset,
+                                    word: word.clone(),
+                                    suggestions: spelling::suggestions(&word),
+                                }));
+                            },
+                            "{fragment}"
+                        }
+                    }
+                }
+            }
+            "{&text[cursor..part.end]}"
+        }
+    };
+    if !selection.includes(doc, i) {
+        return annotated(0..text.len());
+    }
     let a = byte_at(text, selection.start.saturating_sub(start));
     let b = byte_at(text, selection.end.saturating_sub(start));
     let more = doc.row_at(selection.end) > i;
     let caret = selection.focused && doc.row_at(selection.head()) == i;
     rsx! {
-        {annotated(&text[..a])}
+        {annotated(0..a)}
         if caret && selection.backward {
             span { class: "editor-caret" }
         }
         span {
             class: "bg-view-foregroundlink/25 data-[more=true]:pr-[1ch]",
             "data-more": "{more}",
-            "{&text[a..b]}"
+            {annotated(a..b)}
         }
         if caret && !selection.backward {
             span { class: "editor-caret" }
         }
-        {annotated(&text[b..])}
+        {annotated(b..text.len())}
     }
 }
 
@@ -183,6 +281,8 @@ fn TextEditor(id: usize, path: String, active: bool) -> Element {
     let mut scroll = use_signal(|| 0usize);
     let mut height = use_signal(|| 0usize);
     let selection = use_signal(Selection::default);
+    let mut pending = use_signal(|| None::<Correction>);
+    let mut target = use_signal(|| None::<Correction>);
     // Keep native undo and selection alive without redrawing hidden editors on input.
     let tabs = if active {
         workspace.tabs.read()
@@ -200,8 +300,10 @@ fn TextEditor(id: usize, path: String, active: bool) -> Element {
     } else {
         0..0
     };
-    let layout = doc.layout(selected, sel.hover);
-    let target = layout.row(head);
+    // Keep the source block expanded while the menu owns focus and the pointer.
+    let menu_row = target.read().as_ref().map(|c| doc.row_at(c.start));
+    let layout = doc.layout(selected, menu_row.or(sel.hover));
+    let head_row = layout.row(head);
     let digits = (doc.len().ilog10() + 1).max(3);
 
     rsx! {
@@ -223,10 +325,18 @@ fn TextEditor(id: usize, path: String, active: bool) -> Element {
                     "Save"
                 }
             }
-            div { class: "editor-body relative overflow-hidden",
+            ContextMenuArea { class: "editor-body relative overflow-hidden",
                 div {
                     class: "absolute inset-0 overflow-auto [overflow-anchor:none]",
                     aria_hidden: "true",
+                    oncontextmenu: move |event| {
+                        // Only let a right-click on a spelling error open the menu.
+                        if let Some(correction) = pending.write().take() {
+                            target.set(Some(correction));
+                        } else {
+                            event.stop_propagation();
+                        }
+                    },
                     onscroll: move |e| scroll.set(e.scroll_top() as usize),
                     onresize: move |e| {
                         if let Ok(size) = e.get_border_box_size() {
@@ -236,9 +346,9 @@ fn TextEditor(id: usize, path: String, active: bool) -> Element {
                     div {
                         class: "editor-lines relative grid min-h-full w-max min-w-full cursor-text touch-none",
                         height: "{layout.height()}px",
-                        "data-top": "{target.top}",
+                        "data-top": "{head_row.top}",
                         "data-head": "{sel.head()}",
-                        "data-height": "{target.height}",
+                        "data-height": "{head_row.height}",
                         for row in layout.visible(scroll(), height()) {
                             div {
                                 class: "editor-row relative col-start-1 row-start-1 grid grid-cols-[var(--gutter)_1fr] items-center self-start bg-view-backgroundnormal pr-5 whitespace-pre",
@@ -248,13 +358,13 @@ fn TextEditor(id: usize, path: String, active: bool) -> Element {
                                 "data-start": "{doc.start(row.index)}",
                                 "data-group": row.group.map(|start| start.to_string()),
                                 "data-count": "{row.count}",
-                                "data-expanded": "{row.preview.is_none()}",
+                                "data-expanded": "{row.preview.is_none() || menu_row == Some(row.index)}",
                                 "data-active": "{sel.includes(doc, row.index)}",
                                 span { class: "line-number sticky left-0 z-1 flex items-center justify-end self-stretch bg-inherit pr-5 text-[12px] text-(--muted) select-none",
                                     {row.line_numbers()}
                                 }
                                 div { class: "source invisible col-start-2 row-start-1 min-h-[26px] w-max select-text",
-                                    {source(doc, row.index, sel)}
+                                    {source(doc, row.index, sel, pending)}
                                 }
                                 if let Some(preview) = row.preview {
                                     div {
@@ -268,6 +378,7 @@ fn TextEditor(id: usize, path: String, active: bool) -> Element {
                     }
                 }
                 EditorInput { id, name: name.to_owned(), selection }
+                CorrectionMenu { id, target }
             }
             footer { class: "flex items-center gap-4 border-t border-(--rule) px-4 py-1.5 text-[12px] text-(--muted)",
                 span {
@@ -353,4 +464,35 @@ fn selection_reveals_every_touched_row() {
     assert!(!sel.includes(&doc, 2));
     sel.start = 4;
     assert!(!sel.includes(&doc, 0) && sel.includes(&doc, 1));
+}
+
+#[cfg(all(test, feature = "web"))]
+#[test]
+fn caret_inside_misspelling_preserves_source() {
+    use dioxus::core::Mutation;
+
+    const LINE: &str = "🌊 teh, recieve!";
+    fn app() -> Element {
+        let doc = Buffer::new(LINE.into());
+        let selection = Selection {
+            start: 4,
+            end: 4,
+            focused: true,
+            ..Default::default()
+        };
+        source(&doc, 0, selection, use_signal(|| None))
+    }
+
+    let edits = VirtualDom::new(app).rebuild_to_vec().edits;
+    let mut rendered = String::new();
+    let mut fragments = 0;
+    for edit in edits {
+        match edit {
+            Mutation::CreateTextNode { value, .. } => rendered.push_str(&value),
+            Mutation::NewEventListener { name, .. } if name == "contextmenu" => fragments += 1,
+            _ => {}
+        }
+    }
+    assert_eq!(rendered, LINE);
+    assert_eq!(fragments, 3);
 }

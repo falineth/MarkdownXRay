@@ -162,6 +162,14 @@ function replace(from, to, text, start, end) {
     report();
 }
 
+input.addEventListener("correct", ({ detail: { start, word, replacement } }) => {
+    const end = start + word.length;
+    if (input.value.slice(start, end) !== word) return;
+    input.focus({ preventScroll: true });
+    const caret = start + replacement.length;
+    replace(start, end, replacement, caret, caret);
+});
+
 function selectedLines(text, start, end) {
     const from = start === 0 ? 0 : text.lastIndexOf("\n", start - 1) + 1;
     const stop = end > start && text[end - 1] === "\n" ? end - 1 : end;

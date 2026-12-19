@@ -1,7 +1,9 @@
+use std::cell::OnceCell;
 use std::fmt::Write;
 use std::ops::Range;
 
 use super::markdown::{parse, Preview};
+use super::spelling::{self, Misspelling};
 
 const PAD: usize = 18;
 
@@ -9,6 +11,7 @@ struct Row {
     byte: usize,
     utf16: usize,
     block: usize,
+    errors: OnceCell<Vec<Misspelling>>,
 }
 
 struct Block {
@@ -42,6 +45,7 @@ impl Buffer {
                     byte,
                     utf16,
                     block: blocks.len(),
+                    errors: OnceCell::new(),
                 });
                 byte += line.len() + 1;
                 utf16 += line.encode_utf16().count() + 1;
@@ -86,6 +90,15 @@ impl Buffer {
             .get(index + 1)
             .map_or(self.text.len(), |next| next.byte - 1);
         &self.text[self.rows[index].byte..end]
+    }
+
+    pub fn errors(&self, index: usize) -> &[Misspelling] {
+        let row = &self.rows[index];
+        if matches!(self.blocks[row.block].preview, Preview::Code(..)) {
+            return &[];
+        }
+        row.errors
+            .get_or_init(|| spelling::errors(self.line(index)))
     }
 
     pub fn start(&self, index: usize) -> usize {

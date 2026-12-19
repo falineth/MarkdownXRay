@@ -9,6 +9,9 @@ edition = "2021"
 [dependencies]
 dioxus = { version = "=0.7.10", features = ["router"] }
 tabi-ui = { path = "./projects/tabi-ui" }
+spellbook = { version = "0.4", optional = true }
+sys-locale = { version = "0.3", optional = true }
+unicode-segmentation = "1"
 tokio = { version = "=1.54.1", features = ["time"], optional = true }
 
 rfd = { version = "0.17.2", default-features = false, features = ["xdg-portal"], optional = true }
@@ -20,5 +23,5 @@ web-sys = { version = "0.3.99", features = ["Window", "Storage"], optional = tru
 [features]
 default = ["desktop"]
 web = ["dioxus/web", "tabi-ui/web", "dep:web-sys", "dep:serde", "dep:serde_json"]
-desktop = ["dioxus/desktop", "tabi-ui/desktop", "dep:tokio", "dep:rfd", "dep:tempfile"]
+desktop = ["dioxus/desktop", "tabi-ui/desktop", "dep:tokio", "dep:rfd", "dep:tempfile", "dep:spellbook", "dep:sys-locale"]
 mobile = ["dioxus/mobile"]

@@ -153,30 +153,6 @@ impl Preview {
     }
 }
 
-// An intentionally small set of sample diagnostics. All spans preserve
-// the exact source text so DOM offsets still match the textarea.
-pub(super) fn annotated(text: &str) -> Element {
-    rsx! {
-        for token in text.split_inclusive(|c: char| !c.is_alphabetic()) {
-            {
-                let word = token.trim_end_matches(|c: char| !c.is_alphabetic());
-                let suffix = &token[word.len()..];
-                if matches!(
-                    word.to_ascii_lowercase().as_str(),
-                    "teh" | "recieve" | "seperate" | "mispell" | "definately"
-                ) {
-                    rsx! {
-                        span { class: "underline decoration-wavy decoration-view-foregroundnegative", "{word}" }
-                        "{suffix}"
-                    }
-                } else {
-                    rsx! { "{token}" }
-                }
-            }
-        }
-    }
-}
-
 #[test]
 fn maps_prompt_ui_blocks_to_source_rows() {
     let text = "Title\n===\n1) foo\n  - child\n2. bar\n\n> # Inner\n> text\n|a|b|\n|:-|--|\n|1|2|\n```\n# literal";
