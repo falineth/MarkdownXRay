@@ -8,8 +8,7 @@ const view = input.previousElementSibling;
 const lines = view.firstElementChild;
 let last = "";
 let hover = null;
-function report(event) {
-    const edited = event?.type === "input";
+function report(edited = false) {
     if (edited) suppressHover();
     const state = [input.selectionStart, input.selectionEnd,
         input.selectionDirection === "backward", document.activeElement === input, hover];
@@ -17,10 +16,11 @@ function report(event) {
     last = state.join();
     dioxus.send([state, edited ? input.value : null]);
 }
-for (const name of ["input", "select", "focus", "blur", "keyup", "selectionchange"]) {
-    input.addEventListener(name, report);
+function reportSelection() { report(); }
+for (const name of ["select", "focus", "blur", "keyup", "selectionchange"]) {
+    input.addEventListener(name, reportSelection);
 }
-document.addEventListener("selectionchange", report);
+document.addEventListener("selectionchange", reportSelection);
 
 // Keep a stationary mouse from revealing rows during edits or keyboard navigation.
 function restoreHover() {
@@ -122,6 +122,7 @@ function extend() {
 lines.addEventListener("pointerdown", e => {
     if (e.button !== 0) return;
     e.preventDefault();
+    group = null;
     const pos = hitTest(e.clientX, e.clientY);
     const anchor = e.shiftKey ? anchorOffset() : pos;
     input.focus({ preventScroll: true });
@@ -151,17 +152,89 @@ function lineIndent(text, pos) {
     return [start, first];
 }
 
-// Keep each edit in the native undo stack as one replacement.
-function replace(from, to, text, start, end) {
-    const direction = input.selectionDirection;
-    if (input.value.slice(from, to) === text) return;
-    input.setSelectionRange(from, to);
-    if (!document.execCommand(text ? "insertText" : "delete", false, text)) {
-        input.setRangeText(text, from, to, "end");
-        input.dispatchEvent(new Event("input", { bubbles: true }));
+// History belongs to this mounted textarea. Keep both selections because the
+// user can move the caret between an edit and the corresponding undo.
+function snapshot() {
+    return { text: input.value, start: input.selectionStart, end: input.selectionEnd,
+        direction: input.selectionDirection };
+}
+
+const undo = [];
+const redo = [];
+let before = snapshot();
+let composing = false;
+let group = null;
+
+function record(kind) {
+    const after = snapshot();
+    if (before.text !== after.text) {
+        const now = performance.now();
+        const consecutive = ["insertText", "deleteContentBackward", "deleteContentForward"].includes(kind)
+            && before.start === before.end && after.start === after.end;
+        if (consecutive && group?.kind === kind && now - group.time < 750
+            && before.start === group.caret) {
+            undo.at(-1).after = after;
+        } else {
+            undo.push({ before, after });
+        }
+        // Cap history at 200 edits and roughly 16 MiB of UTF-16 text.
+        // Always allow undoing the latest edit, even for a larger document.
+        let remaining = 8_000_000;
+        for (let i = undo.length - 1; i >= 0; i--) {
+            remaining -= undo[i].before.text.length + undo[i].after.text.length;
+            if (remaining < 0 || undo.length - i > 200) {
+                undo.splice(0, Math.min(i + 1, undo.length - 1));
+                break;
+            }
+        }
+        group = consecutive ? { kind, time: now, caret: after.end } : null;
+        redo.length = 0;
     }
-    input.setSelectionRange(start, end, direction);
-    report();
+    before = after;
+    report(true);
+}
+
+function restore(isRedo) {
+    group = null;
+    const edit = (isRedo ? redo : undo).pop();
+    if (!edit) return;
+    (isRedo ? undo : redo).push(edit);
+    before = isRedo ? edit.after : edit.before;
+    input.value = before.text;
+    input.setSelectionRange(before.start, before.end, before.direction);
+    report(true);
+}
+
+input.addEventListener("beforeinput", e => {
+    if (composing) return;
+    if (e.inputType === "historyUndo" || e.inputType === "historyRedo") {
+        e.preventDefault();
+        restore(e.inputType === "historyRedo");
+        return;
+    }
+    before = snapshot();
+});
+input.addEventListener("input", e => {
+    if (composing) report(true);
+    else record(e.inputType);
+});
+input.addEventListener("compositionstart", () => {
+    group = null;
+    composing = true;
+    before = snapshot();
+});
+input.addEventListener("compositionend", () => {
+    composing = false;
+    record();
+});
+input.addEventListener("blur", () => { group = null; });
+
+function replace(from, to, text, start, end) {
+    before = snapshot();
+    if (before.text.slice(from, to) === text) return;
+    input.setRangeText(text, from, to, "end");
+    input.setSelectionRange(start, end, before.direction);
+    record();
 }
 
 input.addEventListener("correct", ({ detail: { start, word, replacement } }) => {
@@ -239,13 +312,21 @@ const surroundingPairs = new Map([
 ]);
 
 input.addEventListener("keydown", e => {
-    if (e.isComposing) return;
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+    if (composing || e.isComposing) return;
+    const key = e.key.toLowerCase();
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && (key === "z" || key === "y")) {
+        e.preventDefault();
+        restore(key === "y" || e.shiftKey);
+        return;
+    }
+    if ((e.ctrlKey || e.metaKey) && key === "s") {
+        group = null;
         e.preventDefault();
         input.closest(".editor").querySelector(".save").click();
         return;
     }
     if (navigationKeys.has(e.key)) {
+        group = null;
         suppressHover();
         report();
     }
@@ -351,7 +432,7 @@ layout.observe(lines, { childList: true, subtree: true, characterData: true,
 await new Promise(resolve => {
     const removal = new MutationObserver(() => {
         if (input.isConnected) return;
-        document.removeEventListener("selectionchange", report);
+        document.removeEventListener("selectionchange", reportSelection);
         document.removeEventListener("mousemove", restoreHover);
         layout.disconnect();
         removal.disconnect();

@@ -293,7 +293,7 @@ fn TextEditor(id: usize, path: String, active: bool) -> Element {
     let selection = use_signal(Selection::default);
     let mut pending = use_signal(|| None::<Correction>);
     let mut target = use_signal(|| None::<Correction>);
-    // Keep native undo and selection alive without redrawing hidden editors on input.
+    // Keep editor history and selection alive without redrawing hidden editors on input.
     let tabs = if active {
         workspace.tabs.read()
     } else {
@@ -410,7 +410,7 @@ fn TextEditor(id: usize, path: String, active: bool) -> Element {
     }
 }
 
-// Native editing, composition, undo and clipboard operate on a single plain
+// Native editing, composition and clipboard operate on a single plain
 // string. The bridge maps pointer coordinates and selection to UTF-16 offsets.
 #[component]
 fn EditorInput(id: usize, name: String, mut selection: Signal<Selection>) -> Element {
