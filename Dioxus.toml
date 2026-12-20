@@ -3,7 +3,7 @@
 [web.app]
 
 # HTML title tag content
-title = "markdown-x-ray"
+title = "Markdown X-Ray"
 
 # include `assets` in web platform
 [web.resource]

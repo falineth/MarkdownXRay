@@ -20,6 +20,7 @@ pub fn NavbarView() -> Element {
     });
 
     rsx! {
+        super::main_view::WorkspaceTitle {}
         GlobalDraw {
             actions: rsx! {
                 SelectFolderButton { show_folder_picker }

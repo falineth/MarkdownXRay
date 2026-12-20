@@ -37,6 +37,17 @@ pub(super) fn use_workspace() {
     });
 }
 
+#[component]
+pub(super) fn WorkspaceTitle() -> Element {
+    let workspace = use_context::<Workspace>();
+    let active = workspace.active.read();
+    let title = match active.as_deref() {
+        Some(path) => format!("{} - Markdown X-Ray", path.rsplit('/').next().unwrap()),
+        None => "Markdown X-Ray".to_owned(),
+    };
+    rsx! { document::Title { "{title}" } }
+}
+
 impl Workspace {
     fn new() -> Self {
         Self {
