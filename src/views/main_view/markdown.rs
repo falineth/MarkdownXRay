@@ -1,6 +1,6 @@
 use dioxus::prelude::*;
-use tabi_ui::components::{HeadingBlock, Icon, MarkdownCodeBlock, MarkdownSpan};
-use tabi_ui::icons::{MdCheckBox, MdCheckBoxOutlineBlank};
+use tabi_ui::components::{HeadingBlock, Icon, MarkdownSpan};
+use tabi_ui::icons::{MdCheckBox, MdCheckBoxOutlineBlank, MdCode};
 use tabi_ui::markdown::blocks::TableAlignment;
 use tabi_ui::markdown::{parse_markdown, MarkdownBlock, ParsedBlock};
 
@@ -99,7 +99,17 @@ impl Preview {
             },
             Self::Marker => rsx! {},
             Self::Code(language, lines) => rsx! {
-                MarkdownCodeBlock { language: language.clone(), code: lines.join("\n") }
+                div { class: "mt-1 markdown-code rounded-sm p-2 bg-view-foregroundnormal/10",
+                    div { class: "markdown-code-header flex items-center gap-2 text-sm text-view-foregroundinactive",
+                        Icon { icon: MdCode }
+                        if let Some(language) = language {
+                            span { "{language}" }
+                        }
+                    }
+                    pre { class: "overflow-x-auto",
+                        code { "{lines.join(\"\n\")}" }
+                    }
+                }
             },
             Self::Checkbox(checked, text) => rsx! {
                 span { class: "inline-block min-w-4.5 text-(--accent)",
@@ -126,7 +136,7 @@ impl Preview {
                 }
             },
             Self::Table(columns, rows) => rsx! {
-                table {
+                table { class: "mt-1",
                     thead {
                         tr {
                             for (cell , align) in rows[0].iter().zip(columns) {

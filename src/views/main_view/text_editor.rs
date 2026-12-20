@@ -8,8 +8,7 @@ use tabi_ui::components::{
 use tabi_ui::icons::{MdChevronRight, MdClose, MdDescription, MdEdit};
 
 use super::buffer::Buffer;
-use super::spelling;
-use super::{Workspace, ACTION_BUTTON, HEADER};
+use super::{spelling, Workspace, ACTION_BUTTON, HEADER};
 
 #[derive(Clone, Copy, Default, PartialEq)]
 struct Selection {
