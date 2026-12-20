@@ -173,7 +173,7 @@ fn rows<T>(tree: &Directory<T>, prefix: &str, workspace: Workspace) -> Element {
                             class: "arrow text-(--muted)",
                             icon: MdChevronRight,
                         }
-                        "{name}"
+                        span { class: "truncate", "{name}" }
                         TreeMenu { path: "{prefix}{name}", folder: true }
                     }
                 }
@@ -185,9 +185,7 @@ fn rows<T>(tree: &Directory<T>, prefix: &str, workspace: Workspace) -> Element {
                 let path = format!("{prefix}{name}");
                 let current = workspace.active.read().as_ref() == Some(&path);
                 rsx! {
-                    div {
-                        key: "file-{name}",
-                        oncontextmenu: move |event| event.stop_propagation(),
+                    div { key: "file-{name}", oncontextmenu: move |event| event.stop_propagation(),
                         ContextMenuArea {
                             button {
                                 class: "{TREE_ROW} hover:bg-window-backgroundalternate aria-current:font-medium aria-current:text-(--accent) aria-current:bg-window-foregroundlink/14",
