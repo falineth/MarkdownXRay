@@ -6,7 +6,7 @@ use tabi_ui::markdown::{parse_markdown, MarkdownBlock, ParsedBlock};
 
 // Syntax-only lines count toward the source span, never the preview height.
 pub(super) enum Preview {
-    Heading(u8, String),
+    Heading { level: u8, size: u8, text: String },
     Text(String),
     Rule,
     Marker,
@@ -18,10 +18,27 @@ pub(super) enum Preview {
 }
 
 pub(super) fn parse(markdown: &str) -> Vec<(usize, Preview)> {
-    parse_nested(markdown, 0)
+    let mut used = [false; 7]; // Indexed by Markdown level, 1 through 6.
+    let mut rows = parse_nested(markdown, 0, &mut used);
+    let count = used.iter().filter(|&&present| present).count();
+    if count > 0 && count < 6 {
+        // Pack distinct levels into consecutive sizes ending at H5.
+        let mut sizes = [0; 7];
+        let mut size = 5;
+        for level in (1..=6).rev() {
+            if used[level] {
+                sizes[level] = size;
+                size -= 1;
+            }
+        }
+        for (_, preview) in &mut rows {
+            preview.apply_heading_sizes(&sizes);
+        }
+    }
+    rows
 }
 
-fn parse_nested(markdown: &str, depth: usize) -> Vec<(usize, Preview)> {
+fn parse_nested(markdown: &str, depth: usize, used: &mut [bool; 7]) -> Vec<(usize, Preview)> {
     if depth >= 32 {
         return markdown
             .split('\n')
@@ -40,13 +57,20 @@ fn parse_nested(markdown: &str, depth: usize) -> Vec<(usize, Preview)> {
             MarkdownBlock::BlankLine() => Preview::Marker,
             MarkdownBlock::HorizontalRule() => Preview::Rule,
             MarkdownBlock::Paragraph(text) => Preview::Text(text),
-            MarkdownBlock::Heading(level, text) => Preview::Heading(level, text),
+            MarkdownBlock::Heading(level, text) => {
+                used[level as usize] = true;
+                Preview::Heading {
+                    level,
+                    size: level,
+                    text,
+                }
+            }
             MarkdownBlock::CodeBlock(language, code) => Preview::Code(language, code),
             MarkdownBlock::CheckBox(checked, text) => Preview::Checkbox(checked, text),
             MarkdownBlock::Table(alignment, table) => Preview::Table(alignment, table),
             MarkdownBlock::BlockQuote(content) => Preview::Group(
                 "border-l-4 border-(--rule) pl-4",
-                parse_nested(&content, depth + 1)
+                parse_nested(&content, depth + 1, used)
                     .into_iter()
                     .map(|(_, preview)| preview)
                     .collect(),
@@ -61,7 +85,7 @@ fn parse_nested(markdown: &str, depth: usize) -> Vec<(usize, Preview)> {
                 rows.push((1, Preview::Item(marker, text)));
                 if lines.len() > 1 {
                     // Indent each child independently, preserving multiline block spans.
-                    for (count, child) in parse_nested(&content, depth + 1) {
+                    for (count, child) in parse_nested(&content, depth + 1, used) {
                         rows.push((count, Preview::Group("pl-4.5", vec![child])));
                     }
                 }
@@ -74,11 +98,23 @@ fn parse_nested(markdown: &str, depth: usize) -> Vec<(usize, Preview)> {
 }
 
 impl Preview {
+    fn apply_heading_sizes(&mut self, sizes: &[u8; 7]) {
+        match self {
+            Self::Heading { level, size, .. } => *size = sizes[*level as usize],
+            Self::Group(_, children) => {
+                for child in children {
+                    child.apply_heading_sizes(sizes);
+                }
+            }
+            _ => {}
+        }
+    }
+
     pub fn height(&self) -> usize {
         match self {
-            Self::Heading(1, _) => 48,
-            Self::Heading(2, _) => 40,
-            Self::Heading(..) => 34,
+            Self::Heading { size: 1, .. } => 48,
+            Self::Heading { size: 2, .. } => 40,
+            Self::Heading { .. } => 34,
             Self::Group(_, children) => children.iter().map(Self::height).sum(),
             Self::Code(_, lines) => 16 + 26 * (1 + lines.len().max(1)),
             Self::Table(_, rows) => 26 * rows.len() + 1,
@@ -88,8 +124,10 @@ impl Preview {
 
     pub fn render(&self) -> Element {
         match self {
-            Self::Heading(n, text) => rsx! {
-                HeadingBlock { level: *n, text: text.clone() }
+            Self::Heading { level, size, text } => rsx! {
+                div { "data-heading-size": "{size}",
+                    HeadingBlock { level: *level, text: text.clone() }
+                }
             },
             Self::Text(text) => rsx! {
                 MarkdownSpan { text: text.clone() }
@@ -171,7 +209,17 @@ fn maps_prompt_ui_blocks_to_source_rows() {
         rows.iter().map(|(len, _)| len).sum::<usize>(),
         text.split('\n').count()
     );
-    assert!(matches!(rows[0], (2, Preview::Heading(1, _))));
+    assert!(matches!(
+        rows[0],
+        (
+            2,
+            Preview::Heading {
+                level: 1,
+                size: 5,
+                ..
+            }
+        )
+    ));
     assert!(matches!(&rows[1], (1, Preview::Item(n, _)) if n == "1."));
     assert!(matches!(&rows[2], (1, Preview::Group(_, children))
         if matches!(&children[..], [Preview::Item(n, _)] if n == "•")));
@@ -179,7 +227,7 @@ fn maps_prompt_ui_blocks_to_source_rows() {
     assert!(
         matches!(&rows[4], (1, Preview::Group(_, children)) if matches!(&children[..], [Preview::Marker]))
     );
-    assert_eq!(rows[5].1.height(), 48 + 26);
+    assert_eq!(rows[5].1.height(), 34 + 26);
     assert!(matches!(rows[6], (3, Preview::Table(..))));
     assert!(matches!(rows[7], (2, Preview::Code(None, _))));
 }
@@ -203,4 +251,31 @@ fn preserves_column_alignment_across_table_rows() {
     };
     assert_eq!(columns, &[Left, Center, Right, Left]);
     assert_eq!(cells.len(), 2);
+}
+
+#[test]
+fn scales_distinct_heading_levels_across_the_document() {
+    fn sizes(markdown: &str) -> Vec<(u8, u8)> {
+        parse(markdown)
+            .into_iter()
+            .filter_map(|(_, preview)| match preview {
+                Preview::Heading { level, size, .. } => Some((level, size)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    assert_eq!(sizes("# Title\n```\n## literal\n```"), [(1, 5)]);
+    assert_eq!(
+        sizes("###### Deep\n# Title\n# Again"),
+        [(6, 5), (1, 4), (1, 4)]
+    );
+    assert_eq!(sizes("# Title\n> ### Nested\n###### End"), [(1, 3), (6, 5)]);
+
+    let five = "# A\n## B\n### C\n#### D\n##### E";
+    assert_eq!(sizes(five), [(1, 1), (2, 2), (3, 3), (4, 4), (5, 5)]);
+    assert_eq!(
+        sizes(&format!("{five}\n###### F")),
+        [(1, 1), (2, 2), (3, 3), (4, 4), (5, 5), (6, 6)]
+    );
 }

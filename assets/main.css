@@ -60,12 +60,12 @@
 
 /* HeadingBlock and MarkdownSpan render their own heading and code elements. */
 .editor-row .preview { font: 16px/26px system-ui, sans-serif; }
-.preview :is(h1, h2, h3, h4, h5, h6) { font-size: 16px; font-weight: 700; line-height: 1.2; }
-.preview h1 { font-size: 36px; }
-.preview h2 { font-size: 30px; }
-.preview h3 { font-size: 24px; }
-.preview h4 { font-size: 20px; }
-.preview h5 { font-size: 18px; }
+.preview :is(h1, h2, h3, h4, h5, h6) { font-size: inherit; font-weight: 700; line-height: 1.2; }
+.preview [data-heading-size="1"] { font-size: 36px; }
+.preview [data-heading-size="2"] { font-size: 30px; }
+.preview [data-heading-size="3"] { font-size: 24px; }
+.preview [data-heading-size="4"] { font-size: 20px; }
+.preview [data-heading-size="5"] { font-size: 18px; }
 .preview code { background: var(--rule); padding: 1px 4px; border-radius: 3px; }
 
 .editor-row[data-group] { align-items: start; }

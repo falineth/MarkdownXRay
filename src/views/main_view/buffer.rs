@@ -261,7 +261,7 @@ fn layout_expands_entire_blocks() {
     assert!(matches!(preview.row(2).preview, Some(Preview::Code(Some(lang), _)) if lang == "md"));
     assert_eq!(preview.row(1).line_numbers(), "2\n3\n4");
     assert_eq!(preview.row(1).height, 3 * LINE_HEIGHT);
-    assert_eq!(preview.row(4).top, PAD + 48 + 3 * LINE_HEIGHT);
+    assert_eq!(preview.row(4).top, PAD + 34 + 3 * LINE_HEIGHT);
     assert_eq!(
         preview.visible(0, 500).map(|r| r.index).collect::<Vec<_>>(),
         [0, 1, 4]
@@ -272,8 +272,8 @@ fn layout_expands_entire_blocks() {
         doc.layout(1..4, Some(1)),
     ] {
         assert!((1..4).all(|i| layout.row(i).preview.is_none()));
-        assert_eq!(layout.row(4).top, PAD + 48 + 3 * 26);
-        assert_eq!(layout.height(), layout.row(4).top + 40 + PAD);
+        assert_eq!(layout.row(4).top, PAD + 34 + 3 * 26);
+        assert_eq!(layout.height(), layout.row(4).top + 34 + PAD);
     }
 }
 
