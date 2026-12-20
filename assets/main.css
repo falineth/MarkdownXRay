@@ -48,13 +48,13 @@
 .editor-row:is([data-active="true"], [data-expanded="true"], [data-hit]) .preview { visibility: hidden; }
 .editor-row[data-active="true"] .line-number { color: var(--accent); }
 
-.editor-caret { position: relative; }
-.editor-caret::after {
-    content: "";
-    position: absolute;
-    top: 0;
+.editor-caret {
+    display: inline-block;
+    width: 2px;
+    margin-right: -2px;
     height: 1.2em;
-    border-left: 2px solid var(--ink);
+    vertical-align: middle;
+    background: var(--ink);
     pointer-events: none;
 }
 
