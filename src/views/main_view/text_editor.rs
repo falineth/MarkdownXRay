@@ -51,6 +51,14 @@ struct Correction {
     suggestions: Vec<String>,
 }
 
+const APPLY_CORRECTION: &str = r#"
+    const [id, start, word, replacement] = await dioxus.recv();
+    const input = document.getElementById(`editor-input-${id}`);
+    input?.dispatchEvent(new CustomEvent("correct", {
+        detail: { start, word, replacement }
+    }));
+"#;
+
 #[component]
 fn CorrectionMenu(id: usize, mut target: Signal<Option<Correction>>) -> Element {
     let open = use_context::<MenuContext>().open;
@@ -81,15 +89,7 @@ fn CorrectionMenu(id: usize, mut target: Signal<Option<Correction>>) -> Element 
                                 icon: MdEdit,
                                 label: suggestion.clone(),
                                 onclick: move |_| {
-                                    let edit = document::eval(
-                                        r#"
-                                                                                                                                                                                                                                            const [id, start, word, replacement] = await dioxus.recv();
-                                                                                                                                                                                                                                            const input = document.getElementById(`editor-input-${id}`);
-                                                                                                                                                                                                                                            input?.dispatchEvent(new CustomEvent("correct", {
-                                                                                                                                                                                                                                                detail: {start, word, replacement}
-                                                                                                                                                                                                                                            }
-                                                                                                                                                                                                                                        "#,
-                                    );
+                                    let edit = document::eval(APPLY_CORRECTION);
                                     let _ = edit.send((id, start, &word, &replacement));
                                 },
                             }
