@@ -65,7 +65,11 @@ fn CorrectionMenu(id: usize, mut target: Signal<Option<Correction>>) -> Element 
         ContextMenu {
             if let Some(correction) = current.as_ref() {
                 if correction.suggestions.is_empty() {
-                    MenuItem { icon: MdEdit, disabled: true, label: "No suggestions" }
+                    MenuItem {
+                        icon: MdEdit,
+                        disabled: true,
+                        label: "No suggestions",
+                    }
                 }
                 for suggestion in &correction.suggestions {
                     {
@@ -77,13 +81,15 @@ fn CorrectionMenu(id: usize, mut target: Signal<Option<Correction>>) -> Element 
                                 icon: MdEdit,
                                 label: suggestion.clone(),
                                 onclick: move |_| {
-                                    let edit = document::eval(r#"
-                                        const [id, start, word, replacement] = await dioxus.recv();
-                                        const input = document.getElementById(`editor-input-${id}`);
-                                        input?.dispatchEvent(new CustomEvent("correct", {
-                                            detail: {start, word, replacement}
-                                        }));
-                                    "#);
+                                    let edit = document::eval(
+                                        r#"
+                                                                                                                                                                                                                                            const [id, start, word, replacement] = await dioxus.recv();
+                                                                                                                                                                                                                                            const input = document.getElementById(`editor-input-${id}`);
+                                                                                                                                                                                                                                            input?.dispatchEvent(new CustomEvent("correct", {
+                                                                                                                                                                                                                                                detail: {start, word, replacement}
+                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                        "#,
+                                    );
                                     let _ = edit.send((id, start, &word, &replacement));
                                 },
                             }
@@ -126,11 +132,14 @@ fn source(
                         span {
                             class: "underline decoration-wavy decoration-view-foregroundnegative",
                             oncontextmenu: move |_| {
-                                pending.set(Some(Correction {
-                                    start: offset,
-                                    word: word.clone(),
-                                    suggestions: spelling::suggestions(&word),
-                                }));
+                                pending
+                                    .set(
+                                        Some(Correction {
+                                            start: offset,
+                                            word: word.clone(),
+                                            suggestions: spelling::suggestions(&word),
+                                        }),
+                                    );
                             },
                             "{fragment}"
                         }
@@ -161,6 +170,8 @@ fn source(
             span { class: "editor-caret" }
         }
         {annotated(b..text.len())}
+        // Ensure consistent editor caret placement on empty lines
+        " "
     }
 }
 
