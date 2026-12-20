@@ -431,19 +431,19 @@ fn EditorInput(id: usize, name: String, mut selection: Signal<Selection>) -> Ele
             initial_value: initial,
             wrap: "off",
             spellcheck: false,
-            oninput: move |e| {
-                if let Some(tab) = tabs.write().iter_mut().find(|t| t.id == id) {
-                    tab.edit(e.value());
-                }
-            },
             onmounted: move |_| async move {
                 let mut events = document::eval(
                     &format!("const editorId = {id};\n{}", include_str!("editor.js")),
                 );
-                while let Ok((start, end, backward, focused, hover)) = events
-                    .recv::<(usize, usize, bool, bool, Option<usize>)>()
+                while let Ok(((start, end, backward, focused, hover), text)) = events
+                    .recv::<((usize, usize, bool, bool, Option<usize>), Option<String>)>()
                     .await
                 {
+                    if let Some(text) = text {
+                        if let Some(tab) = tabs.write().iter_mut().find(|t| t.id == id) {
+                            tab.edit(text);
+                        }
+                    }
                     selection
                         .set(Selection {
                             start,

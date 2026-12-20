@@ -1,5 +1,6 @@
 // Each keyed editor owns one bridge. The textarea is the native editing
-// surface. Only source offsets cross the selection channel into Rust.
+// surface. Send edits with their selection so a new caret offset can never
+// be rendered against the previous line boundaries.
 const input = document.getElementById(`editor-input-${editorId}`);
 if (!input || input.dataset.connected) return;
 input.dataset.connected = "true";
@@ -7,12 +8,14 @@ const view = input.previousElementSibling;
 const lines = view.firstElementChild;
 let last = "";
 let hover = null;
-function report() {
+function report(event) {
+    const edited = event?.type === "input";
+    if (edited) suppressHover();
     const state = [input.selectionStart, input.selectionEnd,
         input.selectionDirection === "backward", document.activeElement === input, hover];
-    if (last === state.join()) return;
+    if (!edited && last === state.join()) return;
     last = state.join();
-    dioxus.send(state);
+    dioxus.send([state, edited ? input.value : null]);
 }
 for (const name of ["input", "select", "focus", "blur", "keyup", "selectionchange"]) {
     input.addEventListener(name, report);
@@ -34,11 +37,10 @@ lines.addEventListener("pointermove", e => {
 });
 lines.addEventListener("pointerleave", () => setHover(null));
 function suppressHover() {
-    setHover(null);
+    hover = null;
     lines.dataset.editing = "true";
     document.addEventListener("mousemove", restoreHover, { once: true });
 }
-input.addEventListener("input", suppressHover);
 const navigationKeys = new Set([
     "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown",
 ]);
@@ -243,7 +245,10 @@ input.addEventListener("keydown", e => {
         input.closest(".editor").querySelector(".save").click();
         return;
     }
-    if (navigationKeys.has(e.key)) suppressHover();
+    if (navigationKeys.has(e.key)) {
+        suppressHover();
+        report();
+    }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === ">" && input.selectionStart !== input.selectionEnd) {
         e.preventDefault();
