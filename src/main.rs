@@ -13,8 +13,16 @@ const TAILWIND_CSS: Asset = asset!("/assets/tailwind.css");
 #[cfg(feature = "desktop")]
 #[tokio::main(flavor = "multi_thread")]
 async fn main() {
+    use dioxus::desktop::Config;
+
+    let mut config = Config::default();
+
+    if cfg!(not(debug_assertions)) {
+        config = config.with_menu(None);
+    }
+
     tokio::task::unconstrained(async move {
-        dioxus::launch(App);
+        LaunchBuilder::new().with_cfg(config).launch(App);
     })
     .await;
 }
