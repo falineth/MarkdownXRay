@@ -30,5 +30,5 @@ web-sys = { version = "0.3.99", features = ["Window", "Storage"], optional = tru
 [features]
 default = ["desktop"]
 web = ["dioxus/web", "tabi-ui/web", "dep:web-sys", "dep:serde", "dep:serde_json"]
-desktop = ["dioxus/desktop", "tabi-ui/desktop", "dep:tokio", "dep:rfd", "dep:tempfile", "dep:spellbook", "dep:sys-locale", "dep:locale-codes", "dep:sqlx"]
+desktop = ["dioxus/desktop", "tabi-ui/desktop", "dep:tokio", "dep:rfd", "dep:tempfile", "dep:spellbook", "dep:sys-locale", "dep:locale-codes", "dep:sqlx", "dep:serde", "dep:serde_json"]
 mobile = ["dioxus/mobile"]

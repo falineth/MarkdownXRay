@@ -1,6 +1,9 @@
+mod startup_controls;
+
 use dioxus::prelude::*;
 use tabi_ui::components::*;
 
+use self::startup_controls::StartupControls;
 use crate::views::main_view::spelling::{languages, use_spelling_preferences};
 
 #[component]
@@ -21,10 +24,7 @@ fn SettingsDialogCore() -> Element {
         DialogHeader {
             DialogTitle { "Settings" }
             table {
-                FormSection { label: "On startup" }
-                FormEntry { label: "Action",
-                    div { "TODO" }
-                }
+                StartupControls {}
                 FormSection { label: "Editor" }
                 FormEntry { label: "Tab Size",
                     div { "TODO" }
@@ -60,7 +60,7 @@ fn SpellingControls() -> Element {
                         preferences.update(|s| s.language = (!code.is_empty()).then_some(code));
                     }
                 },
-                SelectTrigger::<String> { aria_label: "Spelling language",
+                SelectTrigger::<String> { class: "w-full", aria_label: "Spelling language",
                     SelectValue::<String> { class: "text-start", placeholder: label }
                 }
                 SelectList::<String> {

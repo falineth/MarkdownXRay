@@ -16,6 +16,13 @@ pub fn SelectFolderButton(show_folder_picker: Signal<bool>) -> Element {
         use tabi_ui::components::*;
         use tabi_ui::icons::MdFolderOpen;
 
+        use crate::views::main_view::startup::StartupPreferences;
+
+        let startup = use_context::<StartupPreferences>();
+        if startup.settings.read().is_none() {
+            return rsx! {};
+        }
+
         rsx! {
             DrawAction {
                 icon: MdFolderOpen,
@@ -39,13 +46,14 @@ pub fn SelectFolderDialog(show_folder_picker: Signal<bool>) -> Element {
 
         use tabi_ui::FolderPickerDialog;
 
-        use crate::services::library_data::Library;
+        use crate::views::main_view::startup::StartupPreferences;
         use crate::views::main_view::Workspace;
 
         let workspace = use_context::<Workspace>();
 
+        let startup = use_context::<StartupPreferences>();
         let handle_select = use_callback(move |folder: PathBuf| {
-            workspace.report(workspace.open(Library::open(folder.to_owned())));
+            startup.open_folder(workspace, folder);
         });
 
         rsx! {

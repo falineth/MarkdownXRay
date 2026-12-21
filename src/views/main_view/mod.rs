@@ -2,6 +2,8 @@ mod buffer;
 mod folder_tree;
 mod markdown;
 pub(super) mod spelling;
+#[cfg(feature = "desktop")]
+pub(super) mod startup;
 mod text_editor;
 
 use dioxus::prelude::*;
@@ -18,6 +20,7 @@ const ACTION_BUTTON: &str =
 // Owned by the shared layout so visiting Settings keeps the session intact.
 #[derive(Clone, Copy)]
 pub struct Workspace {
+    pub show_folder_picker: Signal<bool>,
     checker: Signal<spelling::Checker>,
     library: Signal<Option<Library>>,
     active: Signal<Option<String>>,
@@ -27,16 +30,14 @@ pub struct Workspace {
     error: Signal<Option<String>>,
 }
 
-pub(super) fn use_workspace() {
+pub(super) fn use_workspace() -> Workspace {
     let workspace = use_context_provider(Workspace::new);
     use_spelling_settings(workspace);
-    use_effect(move || {
-        #[cfg(feature = "web")]
-        let library = Library::open();
-        #[cfg(feature = "desktop")]
-        let library = Library::open("/home/ben/Documents/Test/".into());
-        workspace.report(workspace.open(library));
-    });
+    #[cfg(feature = "desktop")]
+    startup::use_startup(workspace);
+    #[cfg(feature = "web")]
+    use_effect(move || workspace.report(workspace.open(Library::open())));
+    workspace
 }
 
 fn use_spelling_settings(mut workspace: Workspace) {
@@ -112,6 +113,7 @@ pub(super) fn WorkspaceTitle() -> Element {
 impl Workspace {
     fn new() -> Self {
         Self {
+            show_folder_picker: Signal::new(false),
             checker: Signal::new(spelling::Checker::default()),
             library: Signal::new(None),
             active: Signal::new(None),
@@ -337,6 +339,10 @@ impl Tab {
 #[component]
 pub fn MainView() -> Element {
     let workspace = use_context::<Workspace>();
+    #[cfg(feature = "desktop")]
+    if workspace.library.read().is_none() {
+        return rsx! { startup::RecentFolders {} };
+    }
     rsx! {
         main { class: "workspace grid min-w-0 flex-1 grid-rows-[100%] bg-view-backgroundnormal text-(--ink) compact:[--tree-default:34%]",
             FolderTree {}

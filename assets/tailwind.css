@@ -1262,6 +1262,9 @@
   .p-8 {
     padding: calc(var(--spacing) * 8);
   }
+  .px-0\! {
+    padding-inline: calc(var(--spacing) * 0) !important;
+  }
   .px-1 {
     padding-inline: calc(var(--spacing) * 1);
   }
@@ -1526,6 +1529,9 @@
   }
   .text-view-foregroundinactive {
     color: var(--color-view-foregroundinactive);
+  }
+  .text-view-foregroundlink {
+    color: var(--color-view-foregroundlink);
   }
   .text-view-foregroundnegative {
     color: var(--color-view-foregroundnegative);

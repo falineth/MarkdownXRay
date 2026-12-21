@@ -12,9 +12,7 @@ use crate::views::navbar_view::settings_dialog::SettingsDialog;
 /// Shared navbar component.
 #[component]
 pub fn NavbarView() -> Element {
-    let show_folder_picker = use_signal(bool::default);
-
-    super::main_view::use_workspace();
+    let show_folder_picker = super::main_view::use_workspace().show_folder_picker;
 
     let mut open_settings = use_signal(|| Some(false));
 
