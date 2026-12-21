@@ -1560,6 +1560,9 @@
       color: color-mix(in oklab, var(--color-window-foregroundnormal) 70%, transparent);
     }
   }
+  .uppercase {
+    text-transform: uppercase;
+  }
   .italic {
     font-style: italic;
   }

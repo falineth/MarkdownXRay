@@ -5,7 +5,7 @@ use tabi_ui::components::{
     ButtonDetails, ButtonVariant, ContextMenu, ContextMenuArea, Icon, MenuContext, MenuItem,
     MessageDialog,
 };
-use tabi_ui::icons::{MdChevronRight, MdClose, MdDescription, MdEdit};
+use tabi_ui::icons::{MdChevronRight, MdClose, MdDescription, MdEdit, MdPlaylistAdd};
 
 use super::buffer::Buffer;
 use super::{spelling, Workspace, ACTION_BUTTON, HEADER};
@@ -96,13 +96,29 @@ fn CorrectionMenu(id: usize, mut target: Signal<Option<Correction>>) -> Element 
                         }
                     }
                 }
+                IgnoreWordItem { word: correction.word.clone() }
             }
+        }
+    }
+}
+
+#[component]
+fn IgnoreWordItem(word: String) -> Element {
+    let preferences = spelling::use_spelling_preferences();
+    rsx! {
+        hr { class: "m-1" }
+        MenuItem {
+            icon: MdPlaylistAdd,
+            label: "Add to Ignored Words",
+            disabled: preferences.settings.read().is_none(),
+            onclick: move |_| preferences.update(|settings| settings.ignore_word(&word)),
         }
     }
 }
 
 fn source(
     doc: &Buffer,
+    checker: Signal<spelling::Checker>,
     i: usize,
     selection: Selection,
     mut pending: Signal<Option<Correction>>,
@@ -111,7 +127,7 @@ fn source(
     let start = doc.start(i);
     // A caret or selection can split the displayed word, but every fragment
     // must still correct the entire original word.
-    let errors = doc.errors(i);
+    let errors = doc.errors(i, &checker.read());
     let annotated = |part: Range<usize>| {
         if part.is_empty() || errors.is_empty() {
             let fragment = &text[part];
@@ -137,7 +153,7 @@ fn source(
                                         Some(Correction {
                                             start: offset,
                                             word: word.clone(),
-                                            suggestions: spelling::suggestions(&word),
+                                            suggestions: checker.read().suggestions(&word),
                                         }),
                                     );
                             },
@@ -374,7 +390,7 @@ fn TextEditor(id: usize, path: String, active: bool) -> Element {
                                     {row.line_numbers()}
                                 }
                                 div { class: "source invisible col-start-2 row-start-1 min-h-[26px] w-max select-text",
-                                    {source(doc, row.index, sel, pending)}
+                                    {source(doc, workspace.checker, row.index, sel, pending)}
                                 }
                                 if let Some(preview) = row.preview {
                                     div {
@@ -490,7 +506,13 @@ fn caret_inside_misspelling_preserves_source() {
             focused: true,
             ..Default::default()
         };
-        source(&doc, 0, selection, use_signal(|| None))
+        source(
+            &doc,
+            use_signal(spelling::Checker::default),
+            0,
+            selection,
+            use_signal(|| None),
+        )
     }
 
     let edits = VirtualDom::new(app).rebuild_to_vec().edits;

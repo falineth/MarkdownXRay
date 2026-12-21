@@ -4,7 +4,7 @@ mod views;
 use dioxus::prelude::*;
 use tabi_ui::components::*;
 
-use crate::views::Route;
+use crate::views::navbar_view::NavbarView;
 
 const FAVICON: Asset = asset!("/assets/favicon.ico");
 const MAIN_CSS: Asset = asset!("/assets/main.css");
@@ -39,6 +39,6 @@ fn App() -> Element {
         document::Link { rel: "stylesheet", href: MAIN_CSS }
         document::Link { rel: "stylesheet", href: TAILWIND_CSS }
 
-        TabiDefaultContext { class: "h-lvh w-lvw overflow-hidden", Router::<Route> {} }
+        TabiDefaultContext { class: "h-lvh w-lvw overflow-hidden", NavbarView {} }
     }
 }

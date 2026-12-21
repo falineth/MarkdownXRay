@@ -92,13 +92,19 @@ impl Buffer {
         &self.text[self.rows[index].byte..end]
     }
 
-    pub fn errors(&self, index: usize) -> &[Misspelling] {
+    pub fn clear_spelling(&mut self) {
+        for row in &mut self.rows {
+            row.errors.take();
+        }
+    }
+
+    pub fn errors(&self, index: usize, checker: &spelling::Checker) -> &[Misspelling] {
         let row = &self.rows[index];
         if matches!(self.blocks[row.block].preview, Preview::Code(..)) {
             return &[];
         }
         row.errors
-            .get_or_init(|| spelling::errors(self.line(index)))
+            .get_or_init(|| spelling::errors(self.line(index), checker))
     }
 
     pub fn start(&self, index: usize) -> usize {

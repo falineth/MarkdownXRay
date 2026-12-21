@@ -1,22 +1,29 @@
 mod select_folder;
+mod settings_dialog;
 
 use dioxus::prelude::*;
 use tabi_ui::components::*;
 use tabi_ui::icons::MdSettings;
 
+use crate::views::main_view::MainView;
 use crate::views::navbar_view::select_folder::{SelectFolderButton, SelectFolderDialog};
-use crate::views::Route;
+use crate::views::navbar_view::settings_dialog::SettingsDialog;
 
 /// Shared navbar component.
 #[component]
 pub fn NavbarView() -> Element {
     let show_folder_picker = use_signal(bool::default);
 
-    let nav = navigator();
     super::main_view::use_workspace();
 
+    let mut open_settings = use_signal(|| Some(false));
+
+    let handle_open_settings_change = use_callback(move |value: bool| {
+        open_settings.set(Some(value));
+    });
+
     let handle_click_settings = use_callback(move |_| {
-        nav.replace(Route::SettingsView {});
+        open_settings.set(Some(true));
     });
 
     rsx! {
@@ -26,9 +33,13 @@ pub fn NavbarView() -> Element {
                 SelectFolderButton { show_folder_picker }
                 DrawAction { icon: MdSettings, label: "Settings", onclick: handle_click_settings }
             },
-            Outlet::<Route> {}
+            MainView {}
 
             SelectFolderDialog { show_folder_picker }
+            SettingsDialog {
+                open: open_settings,
+                on_open_change: handle_open_settings_change,
+            }
         }
     }
 }

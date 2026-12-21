@@ -1,7 +1,7 @@
 mod buffer;
 mod folder_tree;
 mod markdown;
-mod spelling;
+pub(super) mod spelling;
 mod text_editor;
 
 use dioxus::prelude::*;
@@ -18,6 +18,7 @@ const ACTION_BUTTON: &str =
 // Owned by the shared layout so visiting Settings keeps the session intact.
 #[derive(Clone, Copy)]
 pub struct Workspace {
+    checker: Signal<spelling::Checker>,
     library: Signal<Option<Library>>,
     active: Signal<Option<String>>,
     tabs: Signal<Vec<Tab>>,
@@ -28,6 +29,7 @@ pub struct Workspace {
 
 pub(super) fn use_workspace() {
     let workspace = use_context_provider(Workspace::new);
+    use_spelling_settings(workspace);
     use_effect(move || {
         #[cfg(feature = "web")]
         let library = Library::open();
@@ -35,6 +37,63 @@ pub(super) fn use_workspace() {
         let library = Library::open("/home/ben/Documents/Test/".into());
         workspace.report(workspace.open(library));
     });
+}
+
+fn use_spelling_settings(mut workspace: Workspace) {
+    use futures_util::StreamExt;
+
+    use crate::services::app_data::{SettingsStore, SpellingSettings};
+
+    let mut settings = use_context_provider(|| Signal::new(None::<SpellingSettings>));
+    let mut toast = tabi_ui::use_toast();
+    // Keep the connection and ordered writes alive when the dialog closes.
+    use_coroutine(
+        move |mut changes: UnboundedReceiver<SpellingSettings>| async move {
+            let (mut store, mut current) = match SettingsStore::open().await {
+                Ok((store, saved)) => (Some(store), saved),
+                Err(error) => {
+                    toast.error(format!("Unable to load spelling settings: {error}"));
+                    (None, SpellingSettings::default())
+                }
+            };
+            settings.set(Some(current.clone()));
+            #[cfg(feature = "desktop")]
+            let mut loaded = None;
+            loop {
+                #[cfg(feature = "desktop")]
+                if loaded.as_ref() != Some(&current.language) {
+                    let language = current.language.clone();
+                    let dict = tokio::task::spawn_blocking(move || {
+                        spelling::load_dictionary(language.as_deref())
+                    })
+                    .await;
+                    let dictionary = dict.unwrap_or_default();
+                    if dictionary.is_none() && current.language.is_some() {
+                        toast.error("Unable to load the selected spelling dictionary".to_string());
+                    }
+                    workspace.checker.write().dictionary = dictionary;
+                    loaded = Some(current.language.clone());
+                }
+                workspace.checker.write().configure(&current);
+                for tab in workspace.tabs.write().iter_mut() {
+                    tab.buffer.clear_spelling();
+                }
+
+                let Some(next) = changes.next().await else {
+                    break;
+                };
+                current = next;
+                while let Ok(latest) = changes.try_recv() {
+                    current = latest;
+                }
+                if let Some(store) = &mut store {
+                    if let Err(error) = store.save(&current).await {
+                        toast.error(format!("Unable to save spelling settings: {error}"));
+                    }
+                }
+            }
+        },
+    );
 }
 
 #[component]
@@ -45,12 +104,15 @@ pub(super) fn WorkspaceTitle() -> Element {
         Some(path) => format!("{} - Markdown X-Ray", path.rsplit('/').next().unwrap()),
         None => "Markdown X-Ray".to_owned(),
     };
-    rsx! { document::Title { "{title}" } }
+    rsx! {
+        document::Title { "{title}" }
+    }
 }
 
 impl Workspace {
     fn new() -> Self {
         Self {
+            checker: Signal::new(spelling::Checker::default()),
             library: Signal::new(None),
             active: Signal::new(None),
             tabs: Signal::new(Vec::new()),

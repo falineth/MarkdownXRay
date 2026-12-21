@@ -1,21 +1,161 @@
+use std::collections::HashSet;
 use std::ops::Range;
 
+use dioxus::prelude::*;
 use unicode_segmentation::UnicodeSegmentation;
+
+use crate::services::app_data::SpellingSettings;
+
+#[derive(Clone, Copy)]
+pub(crate) struct SpellingPreferences {
+    pub settings: Signal<Option<SpellingSettings>>,
+    changes: Coroutine<SpellingSettings>,
+}
+
+pub(crate) fn use_spelling_preferences() -> SpellingPreferences {
+    SpellingPreferences {
+        settings: use_context(),
+        changes: use_coroutine_handle(),
+    }
+}
+
+impl SpellingPreferences {
+    pub fn update(mut self, edit: impl FnOnce(&mut SpellingSettings)) {
+        if let Some(value) = self.settings.write().as_mut() {
+            edit(value);
+            self.changes.send(value.clone());
+        }
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Checker {
+    skip_uppercase: bool,
+    ignored: HashSet<String>,
+    #[cfg(feature = "desktop")]
+    pub(super) dictionary: Option<spellbook::Dictionary>,
+}
+
+impl Checker {
+    pub fn configure(&mut self, settings: &SpellingSettings) {
+        self.skip_uppercase = settings.skip_uppercase;
+        self.ignored = settings
+            .ignored_words
+            .split_whitespace()
+            .map(str::to_lowercase)
+            .collect();
+    }
+
+    fn incorrect(&self, word: &str) -> bool {
+        if self.skip_uppercase
+            && word.chars().any(char::is_uppercase)
+            && !word.chars().any(char::is_lowercase)
+        {
+            return false;
+        }
+        if !self.ignored.is_empty() && self.ignored.contains(&word.to_lowercase()) {
+            return false;
+        }
+        #[cfg(feature = "desktop")]
+        return self
+            .dictionary
+            .as_ref()
+            .is_some_and(|dict| !dict.check(word));
+        #[cfg(feature = "web")]
+        backend::incorrect(word)
+    }
+
+    pub fn suggestions(&self, word: &str) -> Vec<String> {
+        #[cfg(feature = "desktop")]
+        {
+            let mut results = Vec::new();
+            if let Some(dict) = &self.dictionary {
+                dict.suggest(word, &mut results);
+                results.truncate(6);
+            }
+            results
+        }
+        #[cfg(feature = "web")]
+        backend::suggestions(word)
+    }
+}
 
 #[cfg(feature = "desktop")]
 mod backend {
     use std::fs;
-    use std::sync::LazyLock;
+    use std::path::Path;
 
     use spellbook::Dictionary;
 
-    static DICTIONARY: LazyLock<Option<Dictionary>> = LazyLock::new(|| load_dictionary(None));
+    const DIRECTORY: &str = "/usr/share/hunspell";
+
+    fn language_name(locale: &str) -> String {
+        use locale_codes::{country, language, region};
+        let mut parts = locale.split(['-', '_']);
+        let code = parts.next().unwrap();
+        let mut name = match code.len() {
+            2 | 3 => {
+                language::lookup(&code.to_ascii_lowercase()).map(|info| info.reference_name.clone())
+            }
+            _ => None,
+        }
+        .unwrap_or_else(|| code.to_owned());
+        for part in parts {
+            let region = match part.len() {
+                2 => country::lookup(&part.to_ascii_uppercase())
+                    .and_then(|c| region::lookup(c.country_code)),
+                _ => None,
+            };
+            let label = region.map_or(part, |r| r.name.as_str());
+            name.push_str(&format!(" ({label})"));
+        }
+        name
+    }
+
+    pub fn languages() -> Vec<(String, String)> {
+        let mut options = Vec::new();
+        let directory = Path::new(DIRECTORY);
+        if let Ok(entries) = fs::read_dir(directory) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.extension().is_none_or(|ext| ext != "dic")
+                    || !path.with_extension("aff").is_file()
+                {
+                    continue;
+                }
+                if let Some(code) = path.file_stem().and_then(|s| s.to_str()) {
+                    if valid_code(code) {
+                        options.push((code.to_owned(), language_name(code)));
+                    }
+                }
+            }
+        }
+        options.sort_by(|a, b| a.1.cmp(&b.1));
+        let system = sys_locale::get_locale()
+            .map(|code| language_name(&code))
+            .unwrap_or_else(|| "Unknown".into());
+        options.insert(0, (String::new(), format!("System Default - {system}")));
+        options
+    }
+
+    #[test]
+    fn readable_names() {
+        assert_eq!(language_name("en-AU"), "English (Australia)");
+        assert_eq!(language_name("fr"), "French");
+    }
+
+    fn valid_code(code: &str) -> bool {
+        !code.is_empty()
+            && code
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'))
+    }
 
     fn candidates(locale: &str) -> Vec<String> {
-        let mut name = locale.replace('-', "_");
-        if !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+        if !valid_code(locale) {
             return Vec::new();
         }
+        let mut name = locale.replace('-', "_");
         let mut names = vec![name.clone()];
         while let Some(i) = name.rfind('_') {
             name.truncate(i);
@@ -31,29 +171,21 @@ mod backend {
         names
     }
 
-    fn load_dictionary(language: Option<&str>) -> Option<Dictionary> {
-        let locale = language
-            .map(str::to_owned)
-            .or_else(sys_locale::get_locale)?;
-        candidates(&locale).into_iter().find_map(|name| {
-            let base = format!("/usr/share/hunspell/{name}");
+    pub fn load_dictionary(language: Option<&str>) -> Option<Dictionary> {
+        let read = |name: &str| {
+            let base = format!("{DIRECTORY}/{name}");
             let aff = fs::read_to_string(format!("{base}.aff")).ok()?;
             let dic = fs::read_to_string(format!("{base}.dic")).ok()?;
             Dictionary::new(&aff, &dic).ok()
-        })
-    }
-
-    pub(super) fn incorrect(word: &str) -> bool {
-        DICTIONARY.as_ref().is_some_and(|dict| !dict.check(word))
-    }
-
-    pub fn suggestions(word: &str) -> Vec<String> {
-        let mut results = Vec::new();
-        if let Some(dict) = DICTIONARY.as_ref() {
-            dict.suggest(word, &mut results);
-            results.truncate(6);
+        };
+        if let Some(code) = language {
+            if !valid_code(code) {
+                return None;
+            }
+            return read(code);
         }
-        results
+        let locale = sys_locale::get_locale()?;
+        candidates(&locale).iter().find_map(|name| read(name))
     }
 
     #[test]
@@ -68,7 +200,7 @@ mod backend {
         if !std::path::Path::new("/usr/share/hunspell/en_AU.dic").exists() {
             return;
         }
-        let dict = load_dictionary(Some("en-AU")).unwrap();
+        let dict = load_dictionary(Some("en_AU")).unwrap();
         assert!(dict.check("receive"));
         assert!(!dict.check("recieve"));
         let mut results = Vec::new();
@@ -124,7 +256,13 @@ mod backend {
     }
 }
 
-pub(super) use backend::suggestions;
+#[cfg(feature = "desktop")]
+pub(crate) use backend::{languages, load_dictionary};
+
+#[cfg(feature = "web")]
+pub(crate) fn languages() -> Vec<(String, String)> {
+    vec![(String::new(), "System Default - English".into())]
+}
 
 // Keep source byte ranges intact. Skip inline code, link destinations and URLs.
 pub(super) struct Misspelling {
@@ -132,7 +270,7 @@ pub(super) struct Misspelling {
     pub utf16: usize,
 }
 
-pub(super) fn errors(line: &str) -> Vec<Misspelling> {
+pub(super) fn errors(line: &str, checker: &Checker) -> Vec<Misspelling> {
     let mut errors = Vec::new();
     let mut skip_until = 0;
     let (mut last, mut utf16) = (0, 0);
@@ -152,7 +290,7 @@ pub(super) fn errors(line: &str) -> Vec<Misspelling> {
             }
         } else if rest.starts_with("https://") || rest.starts_with("http://") {
             skip_until = i + rest.find(char::is_whitespace).unwrap_or(rest.len());
-        } else if word.starts_with(char::is_alphabetic) && backend::incorrect(word) {
+        } else if word.starts_with(char::is_alphabetic) && checker.incorrect(word) {
             utf16 += line[last..i].encode_utf16().count();
             last = i;
             errors.push(Misspelling {
@@ -168,7 +306,8 @@ pub(super) fn errors(line: &str) -> Vec<Misspelling> {
 #[test]
 fn preserves_offsets_and_skips_markdown_syntax() {
     let line = "🌊 teh, `teh` [recieve](teh) https://teh.example mispell!";
-    let found = errors(line);
+    let checker = Checker::default();
+    let found = errors(line, &checker);
     assert_eq!(found.len(), 3);
     assert_eq!(found[0].utf16, 3);
     for (error, expected) in found.iter().zip(["teh", "recieve", "mispell"]) {
@@ -179,6 +318,32 @@ fn preserves_offsets_and_skips_markdown_syntax() {
         );
     }
     let doc = super::Buffer::new("```rs\nteh\n```\nteh".into());
-    assert!(doc.errors(1).is_empty());
-    assert_eq!(doc.errors(3).len(), 1);
+    assert!(doc.errors(1, &checker).is_empty());
+    assert_eq!(doc.errors(3, &checker).len(), 1);
+}
+
+#[test]
+fn rechecks_cached_lines_after_settings_change() {
+    let mut checker = Checker::default();
+    #[cfg(feature = "desktop")]
+    {
+        checker.dictionary =
+            Some(spellbook::Dictionary::new("SET UTF-8\n", "1\nreceive\n").unwrap());
+    }
+    let mut doc = super::Buffer::new("TEH recieve mispell".into());
+    assert_eq!(doc.errors(0, &checker).len(), 3);
+    let mut settings = SpellingSettings {
+        skip_uppercase: true,
+        ignored_words: "other".into(),
+        ..Default::default()
+    };
+    settings.ignore_word("Recieve");
+    checker.configure(&settings);
+    doc.clear_spelling();
+    let errors = doc.errors(0, &checker);
+    assert_eq!(errors.len(), 1);
+    assert_eq!(&doc.text[errors[0].bytes.clone()], "mispell");
+    checker.configure(&SpellingSettings::default());
+    doc.clear_spelling();
+    assert_eq!(doc.errors(0, &checker).len(), 3);
 }

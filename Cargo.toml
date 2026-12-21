@@ -7,10 +7,13 @@ edition = "2021"
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [dependencies]
-dioxus = { version = "=0.7.10", features = ["router"] }
+dioxus = { version = "=0.7.10" }
+dirs = "=6.0.0"
+futures-util = "0.3"
 tabi-ui = { path = "./projects/tabi-ui" }
 spellbook = { version = "0.4", optional = true }
 sys-locale = { version = "0.3", optional = true }
+locale-codes = { version = "0.3", optional = true }
 unicode-segmentation = "1"
 tokio = { version = "=1.54.1", features = ["time"], optional = true }
 
@@ -18,10 +21,14 @@ rfd = { version = "0.17.2", default-features = false, features = ["xdg-portal"],
 tempfile = { version = "3", optional = true }
 serde = { version = "1", features = ["derive"], optional = true }
 serde_json = { version = "1", optional = true }
+sqlx = { version = "0.9.0", default-features = false, features = [
+    "sqlite",
+    "runtime-tokio",
+], optional = true }
 web-sys = { version = "0.3.99", features = ["Window", "Storage"], optional = true }
 
 [features]
 default = ["desktop"]
 web = ["dioxus/web", "tabi-ui/web", "dep:web-sys", "dep:serde", "dep:serde_json"]
-desktop = ["dioxus/desktop", "tabi-ui/desktop", "dep:tokio", "dep:rfd", "dep:tempfile", "dep:spellbook", "dep:sys-locale"]
+desktop = ["dioxus/desktop", "tabi-ui/desktop", "dep:tokio", "dep:rfd", "dep:tempfile", "dep:spellbook", "dep:sys-locale", "dep:locale-codes", "dep:sqlx"]
 mobile = ["dioxus/mobile"]
