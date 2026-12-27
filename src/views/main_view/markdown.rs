@@ -53,6 +53,14 @@ fn parse_nested(markdown: &str, depth: usize, used: &mut [bool; 7]) -> Vec<(usiz
         } else {
             list_number = 0;
         }
+        let mut push_item = |item, content: String| {
+            rows.push((1, item));
+            if lines.len() > 1 {
+                for (count, child) in parse_nested(&content, depth + 1, used) {
+                    rows.push((count, Preview::Nested("pl-4.5", Box::new(child))));
+                }
+            }
+        };
         let preview = match block {
             MarkdownBlock::BlankLine() => Preview::Marker,
             MarkdownBlock::HorizontalRule() => Preview::Rule,
@@ -66,7 +74,10 @@ fn parse_nested(markdown: &str, depth: usize, used: &mut [bool; 7]) -> Vec<(usiz
                 }
             }
             MarkdownBlock::CodeBlock(language, code) => Preview::Code(language, code),
-            MarkdownBlock::CheckBox(checked, text) => Preview::Checkbox(checked, text),
+            MarkdownBlock::CheckBox(checked, text, content) => {
+                push_item(Preview::Checkbox(checked, text), content);
+                continue;
+            }
             MarkdownBlock::Table(alignment, table) => Preview::Table(alignment, table),
             MarkdownBlock::BlockQuote(content) => {
                 for (count, child) in parse_nested(&content, depth + 1, used) {
@@ -84,13 +95,7 @@ fn parse_nested(markdown: &str, depth: usize, used: &mut [bool; 7]) -> Vec<(usiz
                 } else {
                     format!("{list_number}.")
                 };
-                rows.push((1, Preview::Item(marker, text)));
-                if lines.len() > 1 {
-                    // Indent each child independently, preserving multiline block spans.
-                    for (count, child) in parse_nested(&content, depth + 1, used) {
-                        rows.push((count, Preview::Nested("pl-4.5", Box::new(child))));
-                    }
-                }
+                push_item(Preview::Item(marker, text), content);
                 continue;
             }
         };
@@ -239,6 +244,20 @@ fn maps_checkboxes_to_individual_source_rows() {
     assert!(matches!(&rows[1].1, Preview::Checkbox(true, text) if text == "done"));
     assert!(matches!(&rows[2].1, Preview::Checkbox(true, text) if text.is_empty()));
     assert!(matches!(rows[3].1, Preview::Item(..)));
+}
+
+#[test]
+fn nests_checkbox_children_and_preserves_source_spans() {
+    let rows = parse("- [ ] task\n  - [x] child\n    1. step\n  Title\n  ===\n- [ ] next");
+    let [(1, Preview::Checkbox(false, _)), (1, Preview::Nested(_, child)), (1, Preview::Nested(_, step)), (2, Preview::Nested(_, title)), (1, Preview::Checkbox(false, _))] =
+        rows.as_slice()
+    else {
+        panic!("expected a nested task and heading followed by a sibling task");
+    };
+    assert!(matches!(child.as_ref(), Preview::Checkbox(true, text) if text == "child"));
+    assert!(matches!(step.as_ref(), Preview::Nested(_, item)
+        if matches!(item.as_ref(), Preview::Item(n, text) if n == "1." && text == "step")));
+    assert!(matches!(title.as_ref(), Preview::Heading { size: 5, .. }));
 }
 
 #[test]
