@@ -396,7 +396,7 @@ fn TextEditor(id: usize, path: String, active: bool) -> Element {
                                     div {
                                         class: "preview col-start-2 row-start-1",
                                         min_height: if row.count > 1 { "{row.height}px" } else { "26px" },
-                                        {preview.render()}
+                                        {preview.render(row.height)}
                                     }
                                 }
                             }

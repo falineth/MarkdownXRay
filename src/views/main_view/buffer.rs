@@ -364,3 +364,17 @@ fn list_children_keep_multiline_code_and_table_spans() {
         assert_eq!(layout.row(i).preview.is_none(), i != 0 && i != 4);
     }
 }
+
+#[test]
+fn quotes_edit_per_line_except_for_code_and_tables() {
+    let doc = Buffer::new(
+        "> first\n> > nested\n> > next\n> ```\n> literal\n> ```\n> |a|b|\n> |:-|--|\n> |1|2|\n> last".into(),
+    );
+    let layout = doc.layout(1..2, Some(2));
+    for i in [0, 1, 2, 9] {
+        assert_eq!(layout.row(i).index, i);
+        assert_eq!(layout.row(i).group, None);
+    }
+    assert_eq!(layout.row(3).line_numbers(), "4\n5\n6");
+    assert_eq!(layout.row(6).line_numbers(), "7\n8\n9");
+}

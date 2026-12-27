@@ -12,7 +12,7 @@ pub(super) enum Preview {
     Marker,
     Code(Option<String>, Vec<String>),
     Table(Vec<TableAlignment>, Vec<Vec<String>>),
-    Group(&'static str, Vec<Preview>),
+    Nested(&'static str, Box<Preview>),
     Checkbox(bool, String),
     Item(String, String),
 }
@@ -68,13 +68,15 @@ fn parse_nested(markdown: &str, depth: usize, used: &mut [bool; 7]) -> Vec<(usiz
             MarkdownBlock::CodeBlock(language, code) => Preview::Code(language, code),
             MarkdownBlock::CheckBox(checked, text) => Preview::Checkbox(checked, text),
             MarkdownBlock::Table(alignment, table) => Preview::Table(alignment, table),
-            MarkdownBlock::BlockQuote(content) => Preview::Group(
-                "border-l-4 border-(--rule) pl-4",
-                parse_nested(&content, depth + 1, used)
-                    .into_iter()
-                    .map(|(_, preview)| preview)
-                    .collect(),
-            ),
+            MarkdownBlock::BlockQuote(content) => {
+                for (count, child) in parse_nested(&content, depth + 1, used) {
+                    rows.push((
+                        count,
+                        Preview::Nested("border-l-4 border-(--rule) pl-4", Box::new(child)),
+                    ));
+                }
+                continue;
+            }
             MarkdownBlock::OrderedListItem(text, content)
             | MarkdownBlock::UnorderedListItem(text, content) => {
                 let marker = if list_number == 0 {
@@ -86,7 +88,7 @@ fn parse_nested(markdown: &str, depth: usize, used: &mut [bool; 7]) -> Vec<(usiz
                 if lines.len() > 1 {
                     // Indent each child independently, preserving multiline block spans.
                     for (count, child) in parse_nested(&content, depth + 1, used) {
-                        rows.push((count, Preview::Group("pl-4.5", vec![child])));
+                        rows.push((count, Preview::Nested("pl-4.5", Box::new(child))));
                     }
                 }
                 continue;
@@ -101,11 +103,7 @@ impl Preview {
     fn apply_heading_sizes(&mut self, sizes: &[u8; 7]) {
         match self {
             Self::Heading { level, size, .. } => *size = sizes[*level as usize],
-            Self::Group(_, children) => {
-                for child in children {
-                    child.apply_heading_sizes(sizes);
-                }
-            }
+            Self::Nested(_, child) => child.apply_heading_sizes(sizes),
             _ => {}
         }
     }
@@ -115,14 +113,14 @@ impl Preview {
             Self::Heading { size: 1, .. } => 48,
             Self::Heading { size: 2, .. } => 40,
             Self::Heading { .. } => 34,
-            Self::Group(_, children) => children.iter().map(Self::height).sum(),
+            Self::Nested(_, child) => child.height(),
             Self::Code(_, lines) => 16 + 26 * (1 + lines.len().max(1)),
             Self::Table(_, rows) => 26 * rows.len() + 1,
             _ => 26,
         }
     }
 
-    pub fn render(&self) -> Element {
+    pub fn render(&self, row_height: usize) -> Element {
         match self {
             Self::Heading { level, size, text } => rsx! {
                 div { "data-heading-size": "{size}",
@@ -166,11 +164,12 @@ impl Preview {
                 span { class: "inline-block min-w-4.5 text-(--accent)", "{marker} " }
                 MarkdownSpan { text: text.clone() }
             },
-            Self::Group(class, children) => rsx! {
-                div { class: "{class}",
-                    for child in children {
-                        div { height: "{child.height()}px", {child.render()} }
-                    }
+            Self::Nested(class, child) => rsx! {
+                div {
+                    class: "{class}",
+                    display: "flow-root",
+                    height: "{row_height}px",
+                    {child.render(row_height)}
                 }
             },
             Self::Table(columns, rows) => rsx! {
@@ -221,15 +220,16 @@ fn maps_prompt_ui_blocks_to_source_rows() {
         )
     ));
     assert!(matches!(&rows[1], (1, Preview::Item(n, _)) if n == "1."));
-    assert!(matches!(&rows[2], (1, Preview::Group(_, children))
-        if matches!(&children[..], [Preview::Item(n, _)] if n == "•")));
+    assert!(matches!(&rows[2], (1, Preview::Nested(_, child))
+        if matches!(child.as_ref(), Preview::Item(n, _) if n == "•")));
     assert!(matches!(&rows[3], (1, Preview::Item(n, _)) if n == "2."));
     assert!(
-        matches!(&rows[4], (1, Preview::Group(_, children)) if matches!(&children[..], [Preview::Marker]))
+        matches!(&rows[4], (1, Preview::Nested(_, child)) if matches!(child.as_ref(), Preview::Marker))
     );
-    assert_eq!(rows[5].1.height(), 34 + 26);
-    assert!(matches!(rows[6], (3, Preview::Table(..))));
-    assert!(matches!(rows[7], (2, Preview::Code(None, _))));
+    assert_eq!(rows[5].1.height(), 34);
+    assert_eq!(rows[6].1.height(), 26);
+    assert!(matches!(rows[7], (3, Preview::Table(..))));
+    assert!(matches!(rows[8], (2, Preview::Code(None, _))));
 }
 
 #[test]
