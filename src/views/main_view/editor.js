@@ -396,7 +396,7 @@ input.addEventListener("keydown", e => {
         move(0);
         return;
     }
-    if (e.key !== "Tab") return;
+    if (e.code !== "Tab") return;
     e.preventDefault();
     replace(...indent(input.value, input.selectionStart, input.selectionEnd, e.shiftKey));
 });
