@@ -4,7 +4,7 @@ use dioxus::prelude::*;
 use tabi_ui::components::*;
 
 use self::startup_controls::StartupControls;
-use crate::views::main_view::spelling::{languages, use_spelling_preferences};
+use crate::services::spellchecker::{languages, use_spelling_preferences};
 
 #[component]
 pub fn SettingsDialog(

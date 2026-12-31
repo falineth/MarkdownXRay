@@ -16,7 +16,7 @@ pub fn SelectFolderButton(show_folder_picker: Signal<bool>) -> Element {
         use tabi_ui::components::*;
         use tabi_ui::icons::MdFolderOpen;
 
-        use crate::views::main_view::startup::StartupPreferences;
+        use crate::views::main_view::recent_folders::StartupPreferences;
 
         let startup = use_context::<StartupPreferences>();
         if startup.settings.read().is_none() {
@@ -47,7 +47,7 @@ pub fn SelectFolderDialog(show_folder_picker: Signal<bool>) -> Element {
         use tabi_ui::FolderPickerDialog;
 
         use crate::services::workspace_state::Workspace;
-        use crate::views::main_view::startup::StartupPreferences;
+        use crate::views::main_view::recent_folders::StartupPreferences;
 
         let workspace = use_context::<Workspace>();
 

@@ -2,8 +2,8 @@ use std::cell::OnceCell;
 use std::fmt::Write;
 use std::ops::Range;
 
-use crate::views::main_view::markdown::{self, Preview};
-use crate::views::main_view::spelling::{self, Checker, Misspelling};
+use crate::services::spellchecker::{self, Checker, Misspelling};
+use crate::utils::markdown::{self, Preview};
 
 const PAD: usize = 18;
 
@@ -118,7 +118,7 @@ impl Buffer {
 
         return row
             .errors
-            .get_or_init(|| spelling::errors(self.line(index), checker));
+            .get_or_init(|| spellchecker::errors(self.line(index), checker));
     }
 
     pub fn start(&self, index: usize) -> usize {

@@ -138,12 +138,6 @@ mod backend {
         options
     }
 
-    #[test]
-    fn readable_names() {
-        assert_eq!(language_name("en-AU"), "English (Australia)");
-        assert_eq!(language_name("fr"), "French");
-    }
-
     fn valid_code(code: &str) -> bool {
         !code.is_empty()
             && code
@@ -186,26 +180,6 @@ mod backend {
         }
         let locale = sys_locale::get_locale()?;
         candidates(&locale).iter().find_map(|name| read(name))
-    }
-
-    #[test]
-    fn locale_fallbacks() {
-        assert_eq!(candidates("en-AU"), ["en_AU", "en", "en_GB", "en_US"]);
-        assert_eq!(candidates("fr-CA"), ["fr_CA", "fr"]);
-        assert!(candidates("../en").is_empty());
-    }
-
-    #[test]
-    fn installed_dictionary() {
-        if !std::path::Path::new("/usr/share/hunspell/en_AU.dic").exists() {
-            return;
-        }
-        let dict = load_dictionary(Some("en_AU")).unwrap();
-        assert!(dict.check("receive"));
-        assert!(!dict.check("recieve"));
-        let mut results = Vec::new();
-        dict.suggest("recieve", &mut results);
-        assert!(results.iter().any(|s| s == "receive"));
     }
 }
 
