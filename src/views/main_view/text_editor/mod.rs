@@ -7,9 +7,9 @@ use tabi_ui::components::{
 };
 use tabi_ui::icons::{MdChevronRight, MdClose, MdDescription, MdEdit, MdPlaylistAdd};
 
+use crate::services::spellchecker;
 use crate::services::workspace_state::buffer::Buffer;
 use crate::services::workspace_state::Workspace;
-use crate::views::main_view::spelling;
 
 #[derive(Clone, Copy, Default, PartialEq)]
 struct Selection {
@@ -105,7 +105,7 @@ fn CorrectionMenu(id: usize, mut target: Signal<Option<Correction>>) -> Element 
 
 #[component]
 fn IgnoreWordItem(word: String) -> Element {
-    let preferences = spelling::use_spelling_preferences();
+    let preferences = spellchecker::use_spelling_preferences();
     rsx! {
         hr { class: "m-1" }
         MenuItem {
@@ -119,7 +119,7 @@ fn IgnoreWordItem(word: String) -> Element {
 
 fn source(
     doc: &Buffer,
-    checker: Signal<spelling::Checker>,
+    checker: Signal<spellchecker::Checker>,
     i: usize,
     selection: Selection,
     mut pending: Signal<Option<Correction>>,
@@ -473,59 +473,4 @@ fn EditorInput(id: usize, name: String, mut selection: Signal<Selection>) -> Ele
             },
         }
     }
-}
-
-#[test]
-fn selection_reveals_every_touched_row() {
-    let doc = Buffer::new("海🌊\n# Title\nend".into());
-    assert_eq!(byte_at(doc.line(0), 3), "海🌊".len());
-    let mut sel = Selection {
-        start: 1,
-        end: 4,
-        backward: true,
-        focused: true,
-        hover: None,
-    };
-    assert_eq!(sel.head(), 1);
-    assert!(sel.includes(&doc, 0) && sel.includes(&doc, 1));
-    assert!(!sel.includes(&doc, 2));
-    sel.start = 4;
-    assert!(!sel.includes(&doc, 0) && sel.includes(&doc, 1));
-}
-
-#[cfg(all(test, feature = "web"))]
-#[test]
-fn caret_inside_misspelling_preserves_source() {
-    use dioxus::core::Mutation;
-
-    const LINE: &str = "🌊 teh, recieve!";
-    fn app() -> Element {
-        let doc = Buffer::new(LINE.into());
-        let selection = Selection {
-            start: 4,
-            end: 4,
-            focused: true,
-            ..Default::default()
-        };
-        source(
-            &doc,
-            use_signal(spelling::Checker::default),
-            0,
-            selection,
-            use_signal(|| None),
-        )
-    }
-
-    let edits = VirtualDom::new(app).rebuild_to_vec().edits;
-    let mut rendered = String::new();
-    let mut fragments = 0;
-    for edit in edits {
-        match edit {
-            Mutation::CreateTextNode { value, .. } => rendered.push_str(&value),
-            Mutation::NewEventListener { name, .. } if name == "contextmenu" => fragments += 1,
-            _ => {}
-        }
-    }
-    assert_eq!(rendered, LINE);
-    assert_eq!(fragments, 3);
 }

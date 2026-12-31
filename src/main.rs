@@ -13,6 +13,7 @@
 )]
 
 mod services;
+mod utils;
 mod views;
 
 use dioxus::prelude::*;

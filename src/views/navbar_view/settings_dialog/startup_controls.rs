@@ -12,7 +12,7 @@ pub fn StartupControls() -> Element {
         use tabi_ui::components::*;
 
         use crate::services::app_data::StartupAction;
-        use crate::views::main_view::startup::StartupPreferences;
+        use crate::views::main_view::recent_folders::StartupPreferences;
 
         let preferences = use_context::<StartupPreferences>();
         let Some(current) = (preferences.settings)() else {

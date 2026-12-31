@@ -1,8 +1,6 @@
 mod folder_tree;
-pub mod markdown;
-pub mod spelling;
 #[cfg(feature = "desktop")]
-pub mod startup;
+pub mod recent_folders;
 mod text_editor;
 
 use dioxus::prelude::*;
@@ -30,7 +28,7 @@ pub fn MainView() -> Element {
     #[cfg(feature = "desktop")]
     if workspace.library.read().is_none() {
         return rsx! {
-            startup::RecentFolders {}
+            recent_folders::RecentFolders {}
         };
     }
     rsx! {

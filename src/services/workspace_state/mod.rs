@@ -3,8 +3,8 @@ pub mod buffer;
 use dioxus::prelude::*;
 
 use crate::services::library_data::{Library, LibraryData};
+use crate::services::spellchecker::Checker;
 use crate::services::workspace_state::buffer::Buffer;
-use crate::views::main_view::spelling::Checker;
 
 pub fn use_workspace() -> Workspace {
     let workspace = use_context_provider(Workspace::new);
@@ -13,9 +13,9 @@ pub fn use_workspace() -> Workspace {
 
     #[cfg(feature = "desktop")]
     {
-        use crate::views::main_view::startup;
+        use crate::views::main_view::recent_folders;
 
-        startup::use_startup(workspace);
+        recent_folders::use_startup(workspace);
     }
 
     #[cfg(feature = "web")]
@@ -320,13 +320,13 @@ fn use_spelling_settings(mut workspace: Workspace) {
             loop {
                 #[cfg(feature = "desktop")]
                 {
-                    use crate::views::main_view::spelling;
+                    use crate::services::spellchecker;
 
                     if loaded.as_ref() != Some(&current.language) {
                         let language = current.language.clone();
 
                         let dict = tokio::task::spawn_blocking(move || {
-                            spelling::load_dictionary(language.as_deref())
+                            spellchecker::load_dictionary(language.as_deref())
                         })
                         .await;
 

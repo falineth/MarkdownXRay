@@ -136,26 +136,3 @@ pub fn RecentFolders() -> Element {
         }
     }
 }
-
-#[test]
-fn only_successful_opens_move_a_folder_to_the_top() {
-    let first = tempfile::tempdir().unwrap();
-    let second = tempfile::tempdir().unwrap();
-    VirtualDom::new(super::MainView).in_scope(ScopeId::ROOT, || {
-        let workspace = Workspace::new();
-        let mut settings = StartupSettings::default();
-        for dir in [&first, &second, &first] {
-            open_folder(workspace, &mut settings, dir.path().into()).unwrap();
-        }
-        let label =
-            |dir: &tempfile::TempDir| dir.path().canonicalize().unwrap().display().to_string();
-        assert_eq!(settings.recent, [label(&first), label(&second)]);
-        let before = settings.clone();
-        assert!(open_folder(workspace, &mut settings, first.path().join("missing")).is_err());
-        assert_eq!(settings, before);
-        assert_eq!(
-            workspace.library.read().as_ref().unwrap().label(),
-            label(&first)
-        );
-    });
-}

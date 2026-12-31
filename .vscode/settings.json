@@ -31,6 +31,7 @@
         "onmounted",
         "onresize",
         "onscroll",
+        "rfind",
         "rsplit",
         "rustup",
         "serde",
