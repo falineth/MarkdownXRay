@@ -2,9 +2,8 @@ use dioxus::prelude::*;
 use tabi_ui::components::*;
 use tabi_ui::icons::{MdChevronRight, MdCreateNewFolder, MdDelete, MdDescription, MdEdit};
 
-use super::{Workspace, HEADER};
 use crate::services::library_data::{Directory, LibraryData};
-use crate::views::main_view::ACTION_BUTTON;
+use crate::services::workspace_state::Workspace;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Action {
@@ -207,7 +206,7 @@ fn rows<T>(tree: &Directory<T>, prefix: &str, workspace: Workspace) -> Element {
 }
 
 #[component]
-pub(super) fn FolderTree() -> Element {
+pub fn FolderTree() -> Element {
     let workspace = use_context::<Workspace>();
     let target = use_context_provider(|| Signal::new(None::<Request>));
     let library = workspace.library.read();
@@ -217,13 +216,15 @@ pub(super) fn FolderTree() -> Element {
             class: "file-tree overflow-auto bg-window-backgroundnormal text-(--ink)",
             aria_label: "Files",
             ContextMenuArea { class: "min-h-full",
-                header { class: "{HEADER} font-semibold", "Files" }
+                header { class: "flex h-[46px] items-center gap-2 border-b border-(--rule) px-4.5 text-[13px] font-semibold",
+                    "Files"
+                }
                 div {
                     class: "flex flex-wrap gap-1.5 border-b border-(--rule) p-3 text-[13px] wrap-anywhere",
                     oncontextmenu: move |event| event.stop_propagation(),
                     if let Some(library) = library.as_ref() {
                         button {
-                            class: ACTION_BUTTON,
+                            class: "cursor-pointer rounded-[5px] border border-(--rule) px-2 py-[5px] text-(--accent)",
                             onclick: move |_| workspace.report(workspace.refresh()),
                             "Refresh"
                         }

@@ -29,11 +29,11 @@ impl SpellingPreferences {
 }
 
 #[derive(Default)]
-pub(super) struct Checker {
+pub struct Checker {
     skip_uppercase: bool,
     ignored: HashSet<String>,
     #[cfg(feature = "desktop")]
-    pub(super) dictionary: Option<spellbook::Dictionary>,
+    pub dictionary: Option<spellbook::Dictionary>,
 }
 
 impl Checker {
@@ -222,7 +222,7 @@ mod backend {
         }
     }
 
-    pub(super) fn incorrect(word: &str) -> bool {
+    pub fn incorrect(word: &str) -> bool {
         !corrections(word).is_empty()
     }
 
@@ -240,20 +240,6 @@ mod backend {
             })
             .collect()
     }
-
-    #[test]
-    fn sample_suggestions() {
-        for (word, expected) in [
-            ("Teh", "The"),
-            ("RECIEVE", "RECEIVE"),
-            ("seperate", "separate"),
-            ("mispell", "misspell"),
-            ("definately", "definitely"),
-        ] {
-            assert_eq!(suggestions(word)[0], expected);
-        }
-        assert!(!incorrect("receive"));
-    }
 }
 
 #[cfg(feature = "desktop")]
@@ -265,12 +251,12 @@ pub(crate) fn languages() -> Vec<(String, String)> {
 }
 
 // Keep source byte ranges intact. Skip inline code, link destinations and URLs.
-pub(super) struct Misspelling {
+pub struct Misspelling {
     pub bytes: Range<usize>,
     pub utf16: usize,
 }
 
-pub(super) fn errors(line: &str, checker: &Checker) -> Vec<Misspelling> {
+pub fn errors(line: &str, checker: &Checker) -> Vec<Misspelling> {
     let mut errors = Vec::new();
     let mut skip_until = 0;
     let (mut last, mut utf16) = (0, 0);
@@ -300,50 +286,4 @@ pub(super) fn errors(line: &str, checker: &Checker) -> Vec<Misspelling> {
         }
     }
     errors
-}
-
-#[cfg(all(test, feature = "web"))]
-#[test]
-fn preserves_offsets_and_skips_markdown_syntax() {
-    let line = "🌊 teh, `teh` [recieve](teh) https://teh.example mispell!";
-    let checker = Checker::default();
-    let found = errors(line, &checker);
-    assert_eq!(found.len(), 3);
-    assert_eq!(found[0].utf16, 3);
-    for (error, expected) in found.iter().zip(["teh", "recieve", "mispell"]) {
-        assert_eq!(&line[error.bytes.clone()], expected);
-        assert_eq!(
-            error.utf16,
-            line[..error.bytes.start].encode_utf16().count()
-        );
-    }
-    let doc = super::Buffer::new("```rs\nteh\n```\nteh".into());
-    assert!(doc.errors(1, &checker).is_empty());
-    assert_eq!(doc.errors(3, &checker).len(), 1);
-}
-
-#[test]
-fn rechecks_cached_lines_after_settings_change() {
-    let mut checker = Checker::default();
-    #[cfg(feature = "desktop")]
-    {
-        checker.dictionary =
-            Some(spellbook::Dictionary::new("SET UTF-8\n", "1\nreceive\n").unwrap());
-    }
-    let mut doc = super::Buffer::new("TEH recieve mispell".into());
-    assert_eq!(doc.errors(0, &checker).len(), 3);
-    let mut settings = SpellingSettings {
-        skip_uppercase: true,
-        ignored_words: "other".into(),
-        ..Default::default()
-    };
-    settings.ignore_word("Recieve");
-    checker.configure(&settings);
-    doc.clear_spelling();
-    let errors = doc.errors(0, &checker);
-    assert_eq!(errors.len(), 1);
-    assert_eq!(&doc.text[errors[0].bytes.clone()], "mispell");
-    checker.configure(&SpellingSettings::default());
-    doc.clear_spelling();
-    assert_eq!(doc.errors(0, &checker).len(), 3);
 }

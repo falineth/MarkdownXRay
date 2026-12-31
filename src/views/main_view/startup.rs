@@ -5,9 +5,9 @@ use futures_util::StreamExt;
 use tabi_ui::components::*;
 use tabi_ui::icons::MdClose;
 
-use super::{Workspace, ACTION_BUTTON};
 use crate::services::app_data::{SettingsStore, StartupSettings};
 use crate::services::library_data::Library;
+use crate::services::workspace_state::Workspace;
 
 #[derive(Clone, Copy)]
 pub(crate) struct StartupPreferences {
@@ -41,7 +41,7 @@ fn open_folder(
     Ok(())
 }
 
-pub(super) fn use_startup(workspace: Workspace) {
+pub fn use_startup(workspace: Workspace) {
     let mut settings = use_signal(|| None::<StartupSettings>);
     let mut toast = tabi_ui::use_toast();
     let changes = use_coroutine(
@@ -84,7 +84,7 @@ pub(super) fn use_startup(workspace: Workspace) {
 }
 
 #[component]
-pub(super) fn RecentFolders() -> Element {
+pub fn RecentFolders() -> Element {
     let workspace = use_context::<Workspace>();
     let startup = use_context::<StartupPreferences>();
     let mut picker = workspace.show_folder_picker;
@@ -127,7 +127,11 @@ pub(super) fn RecentFolders() -> Element {
                         }
                     }
                 }
-                Button { class: ACTION_BUTTON, onclick: move |_| picker.set(true), "Open Folder…" }
+                Button {
+                    class: "cursor-pointer rounded-[5px] border border-(--rule) px-2 py-[5px] text-(--accent)",
+                    onclick: move |_| picker.set(true),
+                    "Open Folder…"
+                }
             }
         }
     }

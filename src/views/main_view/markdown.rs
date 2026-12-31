@@ -5,7 +5,7 @@ use tabi_ui::markdown::blocks::TableAlignment;
 use tabi_ui::markdown::{parse_markdown, MarkdownBlock, ParsedBlock};
 
 // Syntax-only lines count toward the source span, never the preview height.
-pub(super) enum Preview {
+pub enum Preview {
     Heading { level: u8, size: u8, text: String },
     Text(String),
     Rule,
@@ -17,7 +17,7 @@ pub(super) enum Preview {
     Item(String, String),
 }
 
-pub(super) fn parse(markdown: &str) -> Vec<(usize, Preview)> {
+pub fn parse(markdown: &str) -> Vec<(usize, Preview)> {
     let mut used = [false; 7]; // Indexed by Markdown level, 1 through 6.
     let mut rows = parse_nested(markdown, 0, &mut used);
     let count = used.iter().filter(|&&present| present).count();

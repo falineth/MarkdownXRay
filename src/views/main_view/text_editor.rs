@@ -7,8 +7,9 @@ use tabi_ui::components::{
 };
 use tabi_ui::icons::{MdChevronRight, MdClose, MdDescription, MdEdit, MdPlaylistAdd};
 
-use super::buffer::Buffer;
-use super::{spelling, Workspace, ACTION_BUTTON, HEADER};
+use crate::services::workspace_state::buffer::Buffer;
+use crate::services::workspace_state::Workspace;
+use crate::views::main_view::spelling;
 
 #[derive(Clone, Copy, Default, PartialEq)]
 struct Selection {
@@ -192,7 +193,7 @@ fn source(
 }
 
 #[component]
-pub(super) fn EditorTabs() -> Element {
+pub fn EditorTabs() -> Element {
     let workspace = use_context::<Workspace>();
     let tabs = workspace.tabs.read();
     let active = workspace.active.read();
@@ -337,7 +338,7 @@ fn TextEditor(id: usize, path: String, active: bool) -> Element {
             class: "editor grid min-w-0 grid-rows-[auto_minmax(0,1fr)_auto] [&[hidden]]:hidden",
             hidden: !active,
             style: "--gutter: calc({digits}ch + 32px)",
-            header { class: "{HEADER} text-(--muted) compact:[&_svg:nth-of-type(2)]:hidden",
+            header { class: "flex h-[46px] items-center gap-2 border-b border-(--rule) px-4.5 text-[13px] text-(--muted) compact:[&_svg:nth-of-type(2)]:hidden",
                 Icon { class: "text-(--accent)", icon: MdDescription }
                 for folder in parts {
                     span { class: "truncate compact:hidden", "{folder}" }
@@ -345,7 +346,7 @@ fn TextEditor(id: usize, path: String, active: bool) -> Element {
                 }
                 strong { class: "truncate font-semibold text-(--ink)", "{name}" }
                 button {
-                    class: "save {ACTION_BUTTON} ml-auto disabled:cursor-default disabled:text-(--muted)",
+                    class: "save cursor-pointer rounded-[5px] border border-(--rule) px-2 py-[5px] text-(--accent) ml-auto disabled:cursor-default disabled:text-(--muted)",
                     disabled: !tab.dirty,
                     onclick: move |_| workspace.report(workspace.save(id)),
                     "Save"
