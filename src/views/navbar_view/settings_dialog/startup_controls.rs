@@ -1,7 +1,7 @@
 use dioxus::prelude::*;
 
 #[component]
-pub(super) fn StartupControls() -> Element {
+pub fn StartupControls() -> Element {
     #[cfg(not(feature = "desktop"))]
     {
         return rsx! {};

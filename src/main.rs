@@ -1,3 +1,17 @@
+#![allow(
+    clippy::needless_return,
+    clippy::single_char_add_str,
+    clippy::useless_transmute
+)]
+#![warn(
+    clippy::cast_lossless,
+    //clippy::cast_possible_truncation,
+    //clippy::cast_possible_wrap,
+    clippy::redundant_type_annotations,
+    //clippy::string_slice,
+    clippy::verbose_file_reads
+)]
+
 mod services;
 mod views;
 

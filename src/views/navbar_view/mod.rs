@@ -5,14 +5,14 @@ use dioxus::prelude::*;
 use tabi_ui::components::*;
 use tabi_ui::icons::MdSettings;
 
+use crate::services::workspace_state;
 use crate::views::main_view::MainView;
 use crate::views::navbar_view::select_folder::{SelectFolderButton, SelectFolderDialog};
 use crate::views::navbar_view::settings_dialog::SettingsDialog;
 
-/// Shared navbar component.
 #[component]
 pub fn NavbarView() -> Element {
-    let show_folder_picker = super::main_view::use_workspace().show_folder_picker;
+    let show_folder_picker = workspace_state::use_workspace().show_folder_picker;
 
     let mut open_settings = use_signal(|| Some(false));
 
